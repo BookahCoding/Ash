@@ -1,0 +1,511 @@
+package com.bookah.ash.ui
+
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bookah.ash.data.Smoke
+import com.bookah.ash.data.SmokeMath
+import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val RANGES = listOf(7, 14, 30)
+
+/** Current time that ticks while the screen is visible and jumps forward on return. */
+@Composable
+fun rememberTickingNow(intervalMs: Long): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner, intervalMs) {
+        owner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                now = System.currentTimeMillis()
+                val wait = if (intervalMs == 1000L) 1000 - (now % 1000) else intervalMs
+                delay(wait)
+            }
+        }
+    }
+    return now
+}
+
+@Composable
+fun AshScreen(vm: AshViewModel = viewModel()) {
+    val smokes by vm.smokes.collectAsStateWithLifecycle()
+    val notice by vm.notice.collectAsStateWithLifecycle()
+    val justAdded by vm.justAdded.collectAsStateWithLifecycle()
+    val zone = ZoneId.systemDefault()
+    val nowMs = rememberTickingNow(30_000)
+    val today = SmokeMath.localDate(nowMs, zone)
+
+    var range by rememberSaveable { mutableStateOf(14) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var clearOpen by rememberSaveable { mutableStateOf(false) }
+
+    val todayCount = SmokeMath.countOnDay(smokes, today, zone)
+    val yesterdayCount = SmokeMath.countOnDay(smokes, today.minusDays(1), zone)
+    val week = SmokeMath.weekCount(smokes, today, zone)
+    val series = remember(smokes, range, today) { SmokeMath.daySeries(smokes, range, today, zone) }
+    val totalInRange = series.sumOf { it.count }
+    val rangeNote = if (totalInRange == 0) "No smokes in this range" else "$totalInRange in $range days"
+    val recent = remember(smokes, today) { SmokeMath.recentGroups(smokes, today, zone) }
+    val startOfToday = today.atStartOfDay(zone).toInstant().toEpochMilli()
+    val showCompare = smokes.any { it.at < startOfToday }
+
+    LaunchedEffect(notice?.id) {
+        val current = notice ?: return@LaunchedEffect
+        delay(4500)
+        vm.dismissNotice(current.id)
+    }
+
+    Box(Modifier.fillMaxSize().background(Ash.paper)) {
+        val insets = WindowInsets.safeDrawing.asPaddingValues()
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = maxOf(20.dp, insets.calculateTopPadding()),
+                bottom = 112.dp + insets.calculateBottomPadding(),
+            ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            item(key = "header") {
+                Column(Modifier.column()) {
+                    Header(today = SmokeMath.formatDayFull(today), menuEnabled = smokes.isNotEmpty()) {
+                        clearOpen = true
+                    }
+                    SinceLast(smokes)
+                    Counts(todayCount, week)
+                    if (showCompare) {
+                        Text(
+                            SmokeMath.vsYesterday(todayCount, yesterdayCount),
+                            style = textSm.copy(color = Ash.muted),
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(32.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Per day",
+                                style = textSm.copy(fontWeight = FontWeight.Medium),
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            Text(rangeNote, style = textSm.copy(color = Ash.muted), modifier = Modifier.padding(top = 4.dp))
+                        }
+                        Segmented(range) { range = it }
+                    }
+                    DayChart(series = series, modifier = Modifier.padding(top = 16.dp))
+                    Spacer(Modifier.height(32.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Times",
+                            style = textSm.copy(fontWeight = FontWeight.Medium),
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        TextButtonPlain(if (adding) "Close" else "Add time") { adding = !adding }
+                    }
+                    if (adding) {
+                        AddTimeForm(
+                            nowMs = System.currentTimeMillis(),
+                            onSubmit = { at ->
+                                val error = vm.addPast(at)
+                                if (error == null) adding = false
+                                error
+                            },
+                        )
+                    }
+                    if (recent.groups.isEmpty()) {
+                        Text(
+                            "Nothing yet. The button below logs one for right now.",
+                            style = textSm.copy(color = Ash.muted),
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                }
+            }
+
+            for (group in recent.groups) {
+                item(key = "g-${group.key}") {
+                    Text(
+                        group.label,
+                        style = textSm.copy(color = Ash.muted),
+                        modifier = Modifier.column().padding(top = 24.dp).semantics { heading() },
+                    )
+                }
+                items(group.items, key = { it.id }) { smoke ->
+                    TimeRow(
+                        smoke = smoke,
+                        label = SmokeMath.clockLabel(smoke.at, group.items, zone),
+                        zone = zone,
+                        modifier = Modifier.column().animateItem(),
+                        onRemove = { vm.remove(smoke.id) },
+                    )
+                }
+            }
+
+            if (recent.older > 0) {
+                item(key = "older") {
+                    val n = recent.older
+                    Text(
+                        "$n older ${if (n == 1) "smoke is" else "smokes are"} still in the graph.",
+                        style = textSm.copy(color = Ash.muted),
+                        modifier = Modifier.column().padding(top = 16.dp),
+                    )
+                }
+            }
+        }
+
+        Dock(
+            notice = notice,
+            onLog = { vm.logNow() },
+            onUndo = { vm.undo() },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    if (clearOpen) {
+        ClearDialog(
+            onDismiss = { clearOpen = false },
+            onConfirm = {
+                clearOpen = false
+                vm.clearAll()
+            },
+        )
+    }
+}
+
+/** Centered column, max 448dp wide, 20dp side padding (".shell"). */
+private fun Modifier.column(): Modifier =
+    this.widthIn(max = 448.dp).fillMaxWidth().padding(horizontal = 20.dp)
+
+@Composable
+private fun Header(today: String, menuEnabled: Boolean, onClear: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Ash",
+            style = textBase.copy(fontWeight = FontWeight.Medium),
+            modifier = Modifier.semantics { heading() },
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(today, style = textSm.copy(color = Ash.muted))
+            MoreMenu(enabled = menuEnabled, onClear = onClear)
+        }
+    }
+}
+
+@Composable
+private fun MoreMenu(enabled: Boolean, onClear: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = Ash.muted)
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            containerColor = Ash.card,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.border(1.dp, Ash.line, RoundedCornerShape(12.dp)),
+        ) {
+            DropdownMenuItem(
+                text = { Text("Clear history", style = textSm) },
+                enabled = enabled,
+                colors = MenuDefaults.itemColors(textColor = Ash.ink, disabledTextColor = Ash.faint),
+                onClick = {
+                    open = false
+                    onClear()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SinceLast(smokes: List<Smoke>) {
+    val latest = SmokeMath.latestAt(smokes)
+    val nowMs = rememberTickingNow(1000)
+    val zone = ZoneId.systemDefault()
+    val elapsed = if (latest == null) "—" else SmokeMath.formatElapsed(nowMs - latest)
+    Column(
+        Modifier
+            .padding(top = 32.dp)
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Text("Since last", style = textSm.copy(color = Ash.muted))
+        Text(elapsed, style = figure(56), maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 8.dp))
+        Text(
+            if (latest == null) "Log one and this starts over."
+            else SmokeMath.lastWhen(latest, SmokeMath.localDate(nowMs, zone), zone),
+            style = textSm.copy(color = Ash.muted),
+            modifier = Modifier.padding(top = 12.dp),
+        )
+    }
+}
+
+@Composable
+private fun Counts(today: Int, week: Int) {
+    Row(
+        Modifier
+            .padding(top = 32.dp)
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+    ) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            AnimatedContent(
+                targetState = today,
+                transitionSpec = {
+                    (fadeIn(tween(250)) + slideInVertically(tween(250)) { it / 6 }) togetherWith fadeOut(tween(0))
+                },
+                label = "today",
+            ) { value ->
+                Text("$value", style = figure(36))
+            }
+            Text("Today", style = textSm.copy(color = Ash.muted), modifier = Modifier.padding(top = 8.dp))
+        }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(Ash.line))
+        Column(Modifier.weight(1f).padding(start = 16.dp).semantics(mergeDescendants = true) {}) {
+            Text("$week", style = figure(36))
+            Text("This week", style = textSm.copy(color = Ash.muted), modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun Segmented(selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(Ash.mist)
+            .padding(4.dp),
+    ) {
+        for (days in RANGES) {
+            val isOn = days == selected
+            Box(
+                Modifier
+                    .height(32.dp)
+                    .widthIn(min = 44.dp)
+                    .clip(CircleShape)
+                    .background(if (isOn) Ash.card else Color.Transparent)
+                    .clickable { onSelect(days) }
+                    .padding(horizontal = 12.dp)
+                    .semantics { contentDescription = "$days days" + if (isOn) ", selected" else "" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "${days}d",
+                    style = textSm.copy(
+                        color = if (isOn) Ash.ink else Ash.muted,
+                        fontWeight = if (isOn) FontWeight.Medium else FontWeight.Normal,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextButtonPlain(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = textSm.copy(fontWeight = FontWeight.Medium))
+    }
+}
+
+@Composable
+private fun TimeRow(
+    smoke: Smoke,
+    label: String,
+    zone: ZoneId,
+    modifier: Modifier,
+    onRemove: () -> Unit,
+) {
+    Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = figure(18))
+            IconButton(onClick = onRemove, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    Icons.Outlined.Delete,
+                    contentDescription = "Remove smoke at ${SmokeMath.formatClock(smoke.at, zone)}",
+                    tint = Ash.muted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Ash.line))
+    }
+}
+
+@Composable
+private fun Dock(
+    notice: Notice?,
+    onLog: () -> Boolean,
+    onUndo: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.98f else 1f, tween(150), label = "press")
+    Box(
+        modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.38f to Ash.paper,
+                    1f to Ash.paper,
+                ),
+            )
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .widthIn(max = 408.dp)
+                .fillMaxWidth()
+                .height(56.dp)
+                .scale(scale)
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (pressed) Ash.accentPress else Ash.accent),
+        ) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable(interactionSource = interaction, indication = null) {
+                        if (onLog()) {
+                            val effect = if (Build.VERSION.SDK_INT >= 30) {
+                                HapticFeedbackConstants.CONFIRM
+                            } else {
+                                HapticFeedbackConstants.VIRTUAL_KEY
+                            }
+                            view.performHapticFeedback(effect)
+                        }
+                    },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, tint = Ash.accentFg, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Log a smoke", style = textBase.copy(color = Ash.accentFg, fontWeight = FontWeight.Medium))
+            }
+            AnimatedVisibility(visible = notice != null, enter = fadeIn(), exit = fadeOut()) {
+                Row(Modifier.fillMaxHeight()) {
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Ash.accentFg.copy(alpha = 0.28f)))
+                    Box(
+                        Modifier
+                            .fillMaxHeight()
+                            .clickable(onClick = onUndo)
+                            .padding(horizontal = 20.dp)
+                            .semantics { contentDescription = "Undo. ${notice?.label ?: ""}" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Undo", style = textSm.copy(color = Ash.accentFg, fontWeight = FontWeight.Medium))
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal val dateTimeLabel: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm", Locale.ENGLISH)
+
+internal fun formatPick(at: Long, zone: ZoneId): String =
+    Instant.ofEpochMilli(at).atZone(zone).format(dateTimeLabel)

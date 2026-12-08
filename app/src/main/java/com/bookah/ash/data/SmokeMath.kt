@@ -1,0 +1,148 @@
+package com.bookah.ash.data
+
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
+
+/** One logged smoke. [at] is epoch milliseconds. */
+data class Smoke(val id: String, val at: Long)
+
+data class DayBar(
+    val date: LocalDate,
+    val label: String,
+    val full: String,
+    val count: Int,
+    val isToday: Boolean,
+)
+
+data class TimeGroup(val key: LocalDate, val label: String, val items: List<Smoke>)
+
+data class RecentGroups(val groups: List<TimeGroup>, val older: Int)
+
+/** Dates, counts and chart data. Same rules as the web version's smoke.ts. */
+object SmokeMath {
+    private val locale: Locale = Locale.ENGLISH
+    private val dayShort = DateTimeFormatter.ofPattern("EEE", locale)
+    private val dayNum = DateTimeFormatter.ofPattern("d", locale)
+    private val dayFull = DateTimeFormatter.ofPattern("EEE d MMM", locale)
+    private val dayMonth = DateTimeFormatter.ofPattern("d MMM", locale)
+    private val clock = DateTimeFormatter.ofPattern("HH:mm", locale)
+    private val clockSecs = DateTimeFormatter.ofPattern("HH:mm:ss", locale)
+    private val withTime = DateTimeFormatter.ofPattern("EEE d MMM HH:mm", locale)
+
+    fun localDate(at: Long, zone: ZoneId): LocalDate =
+        Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+
+    fun localDateTime(at: Long, zone: ZoneId): LocalDateTime =
+        Instant.ofEpochMilli(at).atZone(zone).toLocalDateTime()
+
+    private fun startOf(day: LocalDate, zone: ZoneId): Long =
+        day.atStartOfDay(zone).toInstant().toEpochMilli()
+
+    fun latestAt(smokes: List<Smoke>): Long? = smokes.maxOfOrNull { it.at }
+
+    private fun countFrom(smokes: List<Smoke>, start: Long, end: Long) =
+        smokes.count { it.at >= start && it.at < end }
+
+    fun countOnDay(smokes: List<Smoke>, day: LocalDate, zone: ZoneId): Int =
+        countFrom(smokes, startOf(day, zone), startOf(day.plusDays(1), zone))
+
+    /** Week starts on Monday. */
+    fun weekCount(smokes: List<Smoke>, today: LocalDate, zone: ZoneId): Int {
+        val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        return countFrom(smokes, startOf(monday, zone), startOf(monday.plusDays(7), zone))
+    }
+
+    fun daySeries(smokes: List<Smoke>, days: Int, today: LocalDate, zone: ZoneId): List<DayBar> {
+        val counts = HashMap<LocalDate, Int>()
+        for (smoke in smokes) {
+            val key = localDate(smoke.at, zone)
+            counts[key] = (counts[key] ?: 0) + 1
+        }
+        return (days - 1 downTo 0).map { back ->
+            val day = today.minusDays(back.toLong())
+            DayBar(
+                date = day,
+                label = if (days <= 7) day.format(dayShort) else day.format(dayNum),
+                full = day.format(dayFull),
+                count = counts[day] ?: 0,
+                isToday = day == today,
+            )
+        }
+    }
+
+    fun recentGroups(
+        smokes: List<Smoke>,
+        today: LocalDate,
+        zone: ZoneId,
+        withinDays: Int = 45,
+    ): RecentGroups {
+        val cutoff = startOf(today.minusDays((withinDays - 1).toLong()), zone)
+        val recent = smokes.filter { it.at >= cutoff }.sortedByDescending { it.at }
+        val older = smokes.size - recent.size
+        val map = LinkedHashMap<LocalDate, MutableList<Smoke>>()
+        for (smoke in recent) {
+            map.getOrPut(localDate(smoke.at, zone)) { mutableListOf() }.add(smoke)
+        }
+        val groups = map.map { (day, items) -> TimeGroup(day, groupLabel(day, today), items) }
+        return RecentGroups(groups, older)
+    }
+
+    private fun groupLabel(day: LocalDate, today: LocalDate): String = when (day) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> day.format(dayFull)
+    }
+
+    fun formatElapsed(ms: Long): String {
+        val total = maxOf(0L, ms / 1000)
+        val days = total / 86_400
+        val hours = (total % 86_400) / 3600
+        val mins = (total % 3600) / 60
+        val secs = total % 60
+        val clock = "%02d:%02d:%02d".format(locale, hours, mins, secs)
+        return if (days > 0) "${days}d $clock" else clock
+    }
+
+    fun lastWhen(at: Long, today: LocalDate, zone: ZoneId): String {
+        val day = localDate(at, zone)
+        val time = formatClock(at, zone)
+        return when (day) {
+            today -> "Last at $time"
+            today.minusDays(1) -> "Last yesterday at $time"
+            else -> "Last ${day.format(dayMonth)} at $time"
+        }
+    }
+
+    fun vsYesterday(today: Int, yesterday: Int): String {
+        val delta = today - yesterday
+        if (delta == 0) return "Same as yesterday"
+        val n = kotlin.math.abs(delta)
+        val word = if (n == 1) "smoke" else "smokes"
+        return if (delta > 0) "$n more $word than yesterday" else "$n fewer $word than yesterday"
+    }
+
+    fun formatAvg(n: Double): String {
+        val rounded = Math.round(n * 10) / 10.0
+        return if (rounded == Math.floor(rounded)) rounded.toLong().toString()
+        else "%.1f".format(locale, rounded)
+    }
+
+    fun formatClock(at: Long, zone: ZoneId): String = localDateTime(at, zone).format(clock)
+
+    fun formatWithTime(at: Long, zone: ZoneId): String = localDateTime(at, zone).format(withTime)
+
+    fun formatDayFull(day: LocalDate): String = day.format(dayFull)
+
+    /** HH:mm, or HH:mm:ss when another smoke in the same group shares that minute. */
+    fun clockLabel(at: Long, siblings: List<Smoke>, zone: ZoneId): String {
+        val minute = formatClock(at, zone)
+        val crowded = siblings.count { formatClock(it.at, zone) == minute } > 1
+        return if (crowded) localDateTime(at, zone).format(clockSecs) else minute
+    }
+}
