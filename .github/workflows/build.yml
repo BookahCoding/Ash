@@ -18,14 +18,14 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
@@ -38,6 +38,11 @@ jobs:
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ash.jks"
             echo "ASH_KEYSTORE_PATH=$RUNNER_TEMP/ash.jks" >> "$GITHUB_ENV"
+          elif [ "${{ inputs.publish }}" = "true" ]; then
+            echo "::error::Signing secrets are missing; refusing to publish a release signed with a throwaway key."
+            exit 1
+          else
+            echo "::warning::No signing secrets; this APK uses a throwaway debug key."
           fi
 
       - name: Build release APK
