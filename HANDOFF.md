@@ -1,0 +1,17 @@
+# Handoff
+
+_Updated: 2026-12-08_
+
+## Done
+- Full native port of the web app: log button with undo, live since-last timer, today/week counts, compare with yesterday, per-day chart (7/14/30, tap a bar), times list (45 days, grouped, remove with undo), add a past time (date + time pickers), clear history with undo.
+- ⋮ → About & updates: shows the version and checks the latest GitHub release.
+- Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main` and publishes it as release `v1.0.<run>`.
+
+## Not verified yet
+- Nothing has been run on a phone or emulator. The first CI run is the first real compile.
+- Chris does the feel test on his phone.
+
+## Ideas, not started
+- Import from the web app's localStorage (export JSON there, import here).
+- Home-screen widget with a one-tap "log" button.
+- An intent or other hook so agents can log or read counts.

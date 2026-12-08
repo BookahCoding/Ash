@@ -70,6 +70,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Bars per day. Today in ink, other days in mist. Tap a bar for its date and count. */
@@ -325,6 +326,96 @@ fun AddTimeForm(nowMs: Long, onSubmit: (Long) -> String?) {
                             error = ""
                             showTime = false
                         }) { Text("OK", style = textSm.copy(fontWeight = FontWeight.Medium)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Version and "Check for updates" against the latest GitHub release. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AboutDialog(onDismiss: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var status by remember { mutableStateOf("") }
+    var update by remember { mutableStateOf<com.bookah.ash.data.UpdateResult.Available?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun open(url: String) {
+        try {
+            context.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)),
+            )
+        } catch (e: Exception) {
+            status = "No browser found to open the download."
+        }
+    }
+
+    BasicAlertDialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(32.dp),
+            color = Ash.card,
+            modifier = Modifier.widthIn(max = 384.dp).border(1.dp, Ash.line, RoundedCornerShape(32.dp)),
+        ) {
+            Column(Modifier.padding(24.dp)) {
+                Text("Ash", style = textLg.copy(fontWeight = FontWeight.Medium))
+                Text(
+                    "Version ${com.bookah.ash.BuildConfig.VERSION_NAME}. Your log stays on this phone.",
+                    style = textSm.copy(color = Ash.muted),
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                if (status.isNotEmpty()) {
+                    Text(
+                        status,
+                        style = textSm,
+                        modifier = Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                Row(Modifier.padding(top = 24.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Ash.card)
+                            .border(1.dp, Ash.line, RoundedCornerShape(8.dp))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Close", style = textSm.copy(fontWeight = FontWeight.Medium)) }
+                    val pending = update
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Ash.accent)
+                            .clickable(enabled = !busy) {
+                                if (pending != null) {
+                                    open(pending.apkUrl)
+                                    return@clickable
+                                }
+                                busy = true
+                                status = "Checking…"
+                                scope.launch {
+                                    when (val r = com.bookah.ash.data.UpdateChecker.check(com.bookah.ash.BuildConfig.VERSION_CODE)) {
+                                        is com.bookah.ash.data.UpdateResult.Available -> {
+                                            update = r
+                                            status = "Version ${r.version} is available. Download it, then open the file to update. Your log is kept."
+                                        }
+                                        com.bookah.ash.data.UpdateResult.UpToDate -> status = "You have the latest version."
+                                        is com.bookah.ash.data.UpdateResult.Failed -> status = r.message
+                                    }
+                                    busy = false
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (pending != null) "Download" else "Check for updates",
+                            style = textSm.copy(color = Ash.accentFg, fontWeight = FontWeight.Medium),
+                        )
                     }
                 }
             }

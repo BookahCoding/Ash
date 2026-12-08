@@ -11,6 +11,7 @@ A native Kotlin + Jetpack Compose port of the Ash web app (originally made in a 
 - **Times** — every smoke from the last 45 days, newest first, grouped by day. The bin removes one (with undo). Older smokes still count in the chart.
 - **Add time** — log one you forgot (date picker, then time picker). Future times are refused.
 - **⋮ menu → Clear history** — asks first, and can still be undone.
+- **⋮ menu → About & updates** — shows the version and checks GitHub for a newer release.
 
 Everything is stored only on the phone (app-private storage). Android's own backup includes it if you have device backup on.
 

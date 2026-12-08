@@ -115,6 +115,7 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
     var range by rememberSaveable { mutableStateOf(14) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var clearOpen by rememberSaveable { mutableStateOf(false) }
+    var aboutOpen by rememberSaveable { mutableStateOf(false) }
 
     val todayCount = SmokeMath.countOnDay(smokes, today, zone)
     val yesterdayCount = SmokeMath.countOnDay(smokes, today.minusDays(1), zone)
@@ -144,9 +145,12 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
         ) {
             item(key = "header") {
                 Column(Modifier.column()) {
-                    Header(today = SmokeMath.formatDayFull(today), menuEnabled = smokes.isNotEmpty()) {
-                        clearOpen = true
-                    }
+                    Header(
+                        today = SmokeMath.formatDayFull(today),
+                        clearEnabled = smokes.isNotEmpty(),
+                        onClear = { clearOpen = true },
+                        onAbout = { aboutOpen = true },
+                    )
                     SinceLast(smokes)
                     Counts(todayCount, week)
                     if (showCompare) {
@@ -245,6 +249,10 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
         )
     }
 
+    if (aboutOpen) {
+        AboutDialog(onDismiss = { aboutOpen = false })
+    }
+
     if (clearOpen) {
         ClearDialog(
             onDismiss = { clearOpen = false },
@@ -261,7 +269,7 @@ private fun Modifier.column(): Modifier =
     this.widthIn(max = 448.dp).fillMaxWidth().padding(horizontal = 20.dp)
 
 @Composable
-private fun Header(today: String, menuEnabled: Boolean, onClear: () -> Unit) {
+private fun Header(today: String, clearEnabled: Boolean, onClear: () -> Unit, onAbout: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -274,13 +282,13 @@ private fun Header(today: String, menuEnabled: Boolean, onClear: () -> Unit) {
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(today, style = textSm.copy(color = Ash.muted))
-            MoreMenu(enabled = menuEnabled, onClear = onClear)
+            MoreMenu(clearEnabled = clearEnabled, onClear = onClear, onAbout = onAbout)
         }
     }
 }
 
 @Composable
-private fun MoreMenu(enabled: Boolean, onClear: () -> Unit) {
+private fun MoreMenu(clearEnabled: Boolean, onClear: () -> Unit, onAbout: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.size(44.dp)) {
@@ -295,11 +303,19 @@ private fun MoreMenu(enabled: Boolean, onClear: () -> Unit) {
         ) {
             DropdownMenuItem(
                 text = { Text("Clear history", style = textSm) },
-                enabled = enabled,
+                enabled = clearEnabled,
                 colors = MenuDefaults.itemColors(textColor = Ash.ink, disabledTextColor = Ash.faint),
                 onClick = {
                     open = false
                     onClear()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("About & updates", style = textSm) },
+                colors = MenuDefaults.itemColors(textColor = Ash.ink),
+                onClick = {
+                    open = false
+                    onAbout()
                 },
             )
         }
