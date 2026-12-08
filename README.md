@@ -17,7 +17,7 @@ Everything is stored only on the phone (app-private storage). Android's own back
 
 ## Install
 
-Every push to `main` builds a signed APK and publishes it under **Releases**. On the phone, open the latest release, download `Ash-1.0.N.apk` and open it (allow installs from your browser when Android asks). Newer releases install over the old one and keep your data.
+Every push to `main` builds a signed APK (downloadable from the Actions run). A release is published only when the **Build APK** workflow is run by hand with **publish** ticked; it then appears under **Releases**, and the app's "Check for updates" finds it. On the phone, open the latest release, download `Ash-1.0.N.apk` and open it (allow installs from your browser when Android asks). Newer releases install over the old one and keep your data.
 
 ## Build it yourself
 
@@ -46,3 +46,7 @@ The workflow signs release APKs with a key held in repository secrets (`ASH_KEYS
 ## Fonts
 
 Outfit and DM Mono are bundled under the SIL Open Font License 1.1 (see `FONTS-LICENSE.md`).
+
+## License
+
+MIT — see `LICENSE`. The bundled fonts keep their own license (OFL 1.1).
