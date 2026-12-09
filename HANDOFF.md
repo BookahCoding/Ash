@@ -7,10 +7,11 @@ _Updated: 2026-12-09_
 - ⋮ → About & updates: shows the version and checks the latest GitHub release.
 - Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main`; running the workflow by hand with `publish` ticked makes release `v1.0.<run>`.
 
-## Added 2026-12-09 (not released yet)
+## Added 2026-12-09 (released as v1.0.8)
 - Tobacco tab: purchase log (tobacco/papers/filters/other), current tobacco with run-out estimate, spending stats, per-month chart, purchase list with edit/remove. Tests in `PurchaseMathTest`.
 
 ## Released
+- v1.0.8: Tobacco tab — https://github.com/BookahCoding/Ash/releases/tag/v1.0.8
 - v1.0.4 (first release, signed with the real key): https://github.com/BookahCoding/Ash/releases/tag/v1.0.4
 
 ## Not verified yet
