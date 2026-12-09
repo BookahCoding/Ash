@@ -1,6 +1,16 @@
 package com.bookah.ash.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import com.bookah.ash.data.Basket
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +82,7 @@ private val MONTH_RANGES = listOf(6, 12)
 /** What the purchase sheet is open for: a new purchase, or editing one. */
 sealed interface SheetTarget {
     data object New : SheetTarget
-    data class Edit(val id: String) : SheetTarget
+    data class Edit(val group: String) : SheetTarget
 }
 
 /** The Tobacco tab: current tobacco, spending, per-month chart and the purchase list. */
@@ -192,8 +202,8 @@ fun LazyListScope.tobaccoTab(
                 Text(PurchaseMath.money(group.total), style = textSm.copy(color = Ash.muted))
             }
         }
-        items(group.items, key = { "p-${it.id}" }) { p ->
-            PurchaseRow(p, useById[p.id], zone, Modifier.column().animateItem()) { onOpen(SheetTarget.Edit(p.id)) }
+        items(group.baskets, key = { "b-${it.group}" }) { b ->
+            BasketRow(b, useById, zone, Modifier.column().animateItem()) { onOpen(SheetTarget.Edit(b.group)) }
         }
     }
 }
@@ -285,23 +295,29 @@ private fun CurrentTobacco(use: TobaccoUse, outlook: Outlook?, nowMs: Long, zone
 }
 
 @Composable
-private fun PurchaseRow(p: Purchase, use: TobaccoUse?, zone: ZoneId, modifier: Modifier, onClick: () -> Unit) {
-    val title = listOf(p.kind.label, p.name).filter { it.isNotBlank() }.joinToString(" · ")
-    val day = SmokeMath.formatDayFull(SmokeMath.localDate(p.at, zone))
-    val detail = buildList {
-        add(day)
-        if (use != null) {
-            if (use.open) add("open · ${smokesText(use.smokes)} so far")
-            else {
-                add("lasted ${PurchaseMath.days(use.days)}")
-                add(smokesText(use.smokes))
-                use.centsPerSmoke?.let { add("${PurchaseMath.moneyPerSmoke(it)} a smoke") }
-            }
-        }
-    }.joinToString(" · ")
+private fun BasketRow(
+    basket: Basket,
+    uses: Map<String, TobaccoUse>,
+    zone: ZoneId,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    fun itemTitle(p: Purchase) = listOf(p.kind.label, p.name).filter { it.isNotBlank() }.joinToString(" · ")
+    val single = basket.items.size == 1
+    val title = if (single) itemTitle(basket.items[0]) else basket.items.joinToString(" + ") { it.kind.label }
+    val day = SmokeMath.formatDayFull(SmokeMath.localDate(basket.at, zone))
+    val useLines = basket.items.mapNotNull { uses[it.id] }.map { use ->
+        if (use.open) "open · ${smokesText(use.smokes)} so far"
+        else buildList {
+            add("lasted ${PurchaseMath.days(use.days)}")
+            add(smokesText(use.smokes))
+            use.centsPerSmoke?.let { add("${PurchaseMath.moneyPerSmoke(it)} a smoke") }
+        }.joinToString(" · ")
+    }
+    val detail = (listOf(day) + useLines).joinToString(" · ")
     Column(modifier.clickable(onClick = onClick)) {
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = if (single) 12.dp else 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top,
         ) {
@@ -309,36 +325,67 @@ private fun PurchaseRow(p: Purchase, use: TobaccoUse?, zone: ZoneId, modifier: M
                 Text(title, style = textBase)
                 Text(detail, style = textSm.copy(color = Ash.muted), modifier = Modifier.padding(top = 2.dp))
             }
-            Text(PurchaseMath.money(p.cents), style = figure(18))
+            Text(PurchaseMath.money(basket.total), style = figure(18))
+        }
+        if (!single) {
+            Column(Modifier.padding(bottom = 12.dp)) {
+                for (p in basket.items) {
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(itemTitle(p), style = textSm.copy(color = Ash.muted), modifier = Modifier.weight(1f))
+                        Text(PurchaseMath.money(p.cents), style = textSm.copy(color = Ash.muted, fontFamily = DmMono))
+                    }
+                }
+            }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Ash.line))
     }
 }
 
-/** Bottom sheet to log a new purchase or change one. */
+/** One editable line in the sheet. [key] keeps Compose rows stable. */
+private class Line(val key: Long, val id: String?, val kind: Kind, price: String, name: String) {
+    var price by mutableStateOf(price)
+    var name by mutableStateOf(name)
+}
+
+/**
+ * Bottom sheet to log one shop visit with one or more items (tobacco, papers, filters, other),
+ * each with its own price, or to change one.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PurchaseSheet(
     target: SheetTarget,
-    existing: Purchase?,
+    existing: List<Purchase>,
     lastOf: (Kind) -> Purchase?,
-    onSave: (id: String?, at: Long, kind: Kind, price: String, name: String) -> String?,
+    onSave: (group: String?, at: Long, lines: List<FormLine>) -> String?,
     onRemove: (String) -> Unit,
     onFinished: (String, Long?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val zone = ZoneId.systemDefault()
-    val editing = target is SheetTarget.Edit && existing != null
-    val startKind = existing?.kind ?: Kind.TOBACCO
-    val startLast = if (editing) existing else lastOf(startKind)
-    var kind by rememberSaveable { mutableStateOf(startKind) }
-    var price by rememberSaveable { mutableStateOf(startLast?.let { PurchaseMath.priceText(it.cents) } ?: "") }
-    var name by rememberSaveable { mutableStateOf(startLast?.name ?: "") }
-    var at by rememberSaveable { mutableLongStateOf(existing?.at ?: System.currentTimeMillis()) }
-    var touched by rememberSaveable { mutableStateOf(editing) }
-    var error by rememberSaveable { mutableStateOf("") }
+    val group = (target as? SheetTarget.Edit)?.group
+    val editing = group != null && existing.isNotEmpty()
+    val counter = remember { longArrayOf(0L) }
+    fun newLine(kind: Kind): Line {
+        val last = lastOf(kind)
+        return Line(counter[0]++, null, kind, last?.let { PurchaseMath.priceText(it.cents) } ?: "", last?.name ?: "")
+    }
+    val lines = remember {
+        mutableStateListOf<Line>().apply {
+            if (editing) {
+                existing.sortedBy { it.kind.ordinal }.forEach {
+                    add(Line(counter[0]++, it.id, it.kind, PurchaseMath.priceText(it.cents), it.name))
+                }
+            } else {
+                add(newLine(Kind.TOBACCO))
+            }
+        }
+    }
+    var at by rememberSaveable { mutableLongStateOf(existing.minOfOrNull { it.at } ?: System.currentTimeMillis()) }
+    var error by remember { mutableStateOf("") }
     var pickDate by remember { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val total = lines.sumOf { PurchaseMath.parsePrice(it.price) ?: 0L }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -349,6 +396,7 @@ fun PurchaseSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
                 .imePadding()
@@ -359,57 +407,113 @@ fun PurchaseSheet(
                 style = textLg.copy(fontWeight = FontWeight.Medium),
                 modifier = Modifier.semantics { heading() },
             )
+            Text(
+                "One line per item, each with its own price.",
+                style = textSm.copy(color = Ash.muted),
+                modifier = Modifier.padding(top = 4.dp),
+            )
 
-            Label("What")
+            for (line in lines) {
+                key(line.key) {
+                    Column(Modifier.padding(top = 16.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(line.kind.label, style = textSm.copy(fontWeight = FontWeight.Medium))
+                            if (lines.size > 1) {
+                                IconButton(
+                                    onClick = { lines.remove(line); error = "" },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Remove ${line.kind.label.lowercase()} line",
+                                        tint = Ash.muted,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            Modifier.padding(top = 4.dp).fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(Modifier.weight(1f)) {
+                                Field(
+                                    value = line.name,
+                                    onChange = { line.name = it },
+                                    placeholder = when (line.kind) {
+                                        Kind.TOBACCO -> "Name, e.g. Golden Virginia 30g"
+                                        Kind.PAPERS -> "Name (optional)"
+                                        Kind.FILTERS -> "Name (optional)"
+                                        Kind.OTHER -> "What, e.g. lighter"
+                                    },
+                                    keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                                    description = "${line.kind.label} name",
+                                )
+                            }
+                            Box(Modifier.width(104.dp)) {
+                                Field(
+                                    value = line.price,
+                                    onChange = { line.price = it; error = "" },
+                                    placeholder = "€ 0.00",
+                                    keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    description = "${line.kind.label} price in euros",
+                                    mono = true,
+                                )
+                            }
+                        }
+                        val existingItem = line.id?.let { id -> existing.firstOrNull { it.id == id } }
+                        if (existingItem != null && existingItem.kind == Kind.TOBACCO && line.kind == Kind.TOBACCO) {
+                            val fin = existingItem.finishedAt
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    if (fin != null) "Finished ${whenText(fin, zone)}" else "Not marked finished",
+                                    style = textSm.copy(color = Ash.muted),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = {
+                                    onFinished(existingItem.id, if (fin != null) null else System.currentTimeMillis())
+                                    onDismiss()
+                                }) {
+                                    Text(
+                                        if (fin != null) "Mark open" else "Finished it",
+                                        style = textSm.copy(fontWeight = FontWeight.Medium),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text("Add an item", style = textSm.copy(color = Ash.muted), modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (k in Kind.entries) {
-                    val on = k == kind
                     Box(
                         Modifier
                             .height(36.dp)
                             .clip(CircleShape)
-                            .background(if (on) Ash.accent else Ash.paper)
-                            .border(1.dp, if (on) Ash.accent else Ash.line, CircleShape)
-                            .clickable {
-                                kind = k
-                                // New purchases pre-fill from the last one of the same kind
-                                // until the person types something.
-                                if (!touched) {
-                                    val l = lastOf(k)
-                                    price = l?.let { PurchaseMath.priceText(it.cents) } ?: ""
-                                    name = l?.name ?: ""
-                                }
-                            }
+                            .background(Ash.paper)
+                            .border(1.dp, Ash.line, CircleShape)
+                            .clickable { lines.add(newLine(k)); error = "" }
                             .padding(horizontal = 14.dp)
-                            .semantics { contentDescription = k.label + if (on) ", selected" else "" },
+                            .semantics { contentDescription = "Add ${k.label.lowercase()}" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(k.label, style = textSm.copy(color = if (on) Ash.accentFg else Ash.ink))
+                        Text("+ ${k.label}", style = textSm)
                     }
                 }
             }
-
-            Label("Price (€)")
-            Field(
-                value = price,
-                onChange = { price = it; touched = true; error = "" },
-                placeholder = "11.20",
-                keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                description = "Price in euros",
-                mono = true,
-            )
-
-            Label("Name (optional)")
-            Field(
-                value = name,
-                onChange = { name = it; touched = true },
-                placeholder = if (kind == Kind.TOBACCO) "e.g. Golden Virginia 30g" else "e.g. Rizla slim",
-                keyboard = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                description = "Name",
-            )
 
             Label("When")
             Box(
@@ -427,25 +531,13 @@ fun PurchaseSheet(
                 Text(whenText(at, zone), style = textBase)
             }
 
-            if (editing && existing != null && existing.kind == Kind.TOBACCO && kind == Kind.TOBACCO) {
-                val fin = existing.finishedAt
-                Row(
-                    Modifier.padding(top = 12.dp).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (fin != null) "Finished ${whenText(fin, zone)}" else "Not marked finished",
-                        style = textSm.copy(color = Ash.muted),
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = {
-                        onFinished(existing.id, if (fin != null) null else System.currentTimeMillis())
-                        onDismiss()
-                    }) {
-                        Text(if (fin != null) "Mark open" else "Finished it", style = textSm.copy(fontWeight = FontWeight.Medium))
-                    }
-                }
+            Row(
+                Modifier.padding(top = 20.dp).fillMaxWidth().semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Total", style = textBase.copy(fontWeight = FontWeight.Medium))
+                Text(PurchaseMath.money(total), style = figure(22))
             }
 
             if (error.isNotEmpty()) {
@@ -456,15 +548,15 @@ fun PurchaseSheet(
                 )
             }
 
-            Row(Modifier.padding(top = 24.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (editing && existing != null) {
+            Row(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (editing && group != null) {
                     Box(
                         Modifier
                             .weight(1f)
                             .height(48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .border(1.dp, Ash.line, RoundedCornerShape(12.dp))
-                            .clickable { onRemove(existing.id); onDismiss() },
+                            .clickable { onRemove(group); onDismiss() },
                         contentAlignment = Alignment.Center,
                     ) { Text("Remove", style = textSm.copy(fontWeight = FontWeight.Medium)) }
                 }
@@ -475,7 +567,11 @@ fun PurchaseSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .background(Ash.accent)
                         .clickable {
-                            val result = onSave(existing?.id, at, kind, price, name)
+                            val result = onSave(
+                                if (editing) group else null,
+                                at,
+                                lines.map { FormLine(it.id, it.kind, it.price, it.name) },
+                            )
                             if (result == null) onDismiss() else error = result
                         },
                     contentAlignment = Alignment.Center,
@@ -508,7 +604,6 @@ fun PurchaseSheet(
                         // Keep the time of day; if that would be in the future today, use now.
                         val picked = date.atTime(local.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
                         at = minOf(picked, System.currentTimeMillis())
-                        touched = true
                     }
                     pickDate = false
                 }) { Text("OK", style = textSm.copy(fontWeight = FontWeight.Medium)) }

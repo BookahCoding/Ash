@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.DropdownMenu
@@ -65,8 +66,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -110,6 +118,7 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
     val notice by vm.notice.collectAsStateWithLifecycle()
     val justAdded by vm.justAdded.collectAsStateWithLifecycle()
     val zone = ZoneId.systemDefault()
+    val context = LocalContext.current
     val nowMs = rememberTickingNow(30_000)
     val today = SmokeMath.localDate(nowMs, zone)
 
@@ -117,7 +126,10 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var clearOpen by rememberSaveable { mutableStateOf(false) }
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableStateOf(Tab.SMOKES) }
+    val pager = rememberPagerState(pageCount = { Tab.entries.size })
+    val scope = rememberCoroutineScope()
+    val tab = Tab.entries[pager.currentPage]
+    val update by vm.update.collectAsStateWithLifecycle()
     var months by rememberSaveable { mutableStateOf(6) }
     var sheet by remember { mutableStateOf<SheetTarget?>(null) }
 
@@ -139,15 +151,11 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
 
     Box(Modifier.fillMaxSize().background(Ash.paper)) {
         val insets = WindowInsets.safeDrawing.asPaddingValues()
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = maxOf(20.dp, insets.calculateTopPadding()),
-                bottom = 112.dp + insets.calculateBottomPadding(),
-            ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            item(key = "header") {
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.fillMaxWidth().padding(top = maxOf(20.dp, insets.calculateTopPadding())),
+                contentAlignment = Alignment.TopCenter,
+            ) {
                 Column(Modifier.column()) {
                     Header(
                         today = SmokeMath.formatDayFull(today),
@@ -155,11 +163,29 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                         onClear = { clearOpen = true },
                         onAbout = { aboutOpen = true },
                     )
-                    TabSwitch(tab) { tab = it }
+                    TabSwitch(tab) { scope.launch { pager.animateScrollToPage(it.ordinal) } }
+                    update?.let { u ->
+                        UpdateBanner(
+                            version = u.version,
+                            onDownload = { openUrl(context, u.apkUrl) },
+                            onDismiss = { vm.dismissUpdate() },
+                        )
+                    }
                 }
             }
 
-            if (tab == Tab.TOBACCO) {
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.weight(1f),
+                beyondViewportPageCount = 1,
+                key = { Tab.entries[it] },
+            ) { page ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 112.dp + insets.calculateBottomPadding()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+            if (Tab.entries[page] == Tab.TOBACCO) {
                 tobaccoTab(
                     purchases = purchases,
                     smokes = smokes,
@@ -262,6 +288,8 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                 }
             }
             }
+            }
+            }
         }
 
         Dock(
@@ -283,10 +311,10 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
     sheet?.let { target ->
         PurchaseSheet(
             target = target,
-            existing = (target as? SheetTarget.Edit)?.let { t -> purchases.firstOrNull { it.id == t.id } },
+            existing = (target as? SheetTarget.Edit)?.let { t -> purchases.filter { it.group == t.group } }.orEmpty(),
             lastOf = { vm.lastOf(it) },
-            onSave = { id, at, kind, price, name -> vm.savePurchase(id, at, kind, price, name) },
-            onRemove = { vm.removePurchase(it) },
+            onSave = { group, at, lines -> vm.saveBasket(group, at, lines) },
+            onRemove = { vm.removeBasket(it) },
             onFinished = { id, at -> vm.setFinished(id, at) },
             onDismiss = { sheet = null },
         )
@@ -612,3 +640,39 @@ internal val dateTimeLabel: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE
 
 internal fun formatPick(at: Long, zone: ZoneId): String =
     Instant.ofEpochMilli(at).atZone(zone).format(dateTimeLabel)
+
+@Composable
+private fun UpdateBanner(version: String, onDownload: () -> Unit, onDismiss: () -> Unit) {
+    Row(
+        Modifier
+            .padding(top = 12.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Ash.card)
+            .border(1.dp, Ash.line, RoundedCornerShape(12.dp))
+            .padding(start = 14.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Version $version is available.", style = textSm, modifier = Modifier.weight(1f))
+        Box(
+            Modifier
+                .height(44.dp)
+                .clickable(onClick = onDownload)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("Download", style = textSm.copy(fontWeight = FontWeight.Medium)) }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Filled.Close, contentDescription = "Dismiss update notice", tint = Ash.muted, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+/** Opens a link in the browser (used for APK downloads). */
+internal fun openUrl(context: android.content.Context, url: String) {
+    try {
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+    } catch (e: Exception) {
+        // No browser; nothing more to do.
+    }
+}

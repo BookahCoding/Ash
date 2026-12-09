@@ -26,7 +26,8 @@ enum class Kind(val key: String, val label: String) {
 }
 
 /**
- * One purchase. [cents] is the price in euro cents. [finishedAt] is set when Chris taps
+ * One item bought. Items bought together share a [group] (one shop visit) and its time.
+ * [cents] is the item's price in euro cents. [finishedAt] is set when Chris taps
  * "Finished it" on the current tobacco; otherwise a tobacco counts as finished when the
  * next tobacco is bought.
  */
@@ -37,7 +38,16 @@ data class Purchase(
     val cents: Long,
     val name: String,
     val finishedAt: Long? = null,
+    val group: String = id,
 )
+
+/** One shop visit: the items bought together. */
+data class Basket(val group: String, val at: Long, val items: List<Purchase>) {
+    val total: Long get() = items.sumOf { it.cents }
+}
+
+/** One line of the purchase form. [id] is set for an item that already exists. */
+data class ItemDraft(val id: String?, val kind: Kind, val cents: Long, val name: String)
 
 /** How one tobacco purchase was used. [end] is null while it is still open. */
 data class TobaccoUse(
@@ -66,7 +76,7 @@ data class Spending(
     val perYear: Long?,
 )
 
-data class MonthGroup(val month: YearMonth, val label: String, val total: Long, val items: List<Purchase>)
+data class MonthGroup(val month: YearMonth, val label: String, val total: Long, val baskets: List<Basket>)
 
 object PurchaseMath {
     private const val DAY = 86_400_000.0
@@ -150,10 +160,15 @@ object PurchaseMath {
         }
     }
 
+    fun baskets(purchases: List<Purchase>): List<Basket> =
+        purchases.groupBy { it.group }
+            .map { (g, items) -> Basket(g, items.minOf { it.at }, items.sortedBy { it.kind.ordinal }) }
+            .sortedByDescending { it.at }
+
     fun groups(purchases: List<Purchase>, zone: ZoneId): List<MonthGroup> =
-        purchases.sortedByDescending { it.at }
+        baskets(purchases)
             .groupBy { YearMonth.from(SmokeMath.localDate(it.at, zone)) }
-            .map { (m, items) -> MonthGroup(m, m.format(monthLong), items.sumOf { it.cents }, items) }
+            .map { (m, list) -> MonthGroup(m, m.format(monthLong), list.sumOf { it.total }, list) }
 
     /** "€11.20", or "€11" for whole euros when [short]. */
     fun money(cents: Long, short: Boolean = false): String =
@@ -190,25 +205,52 @@ class PurchaseStore(context: Context) {
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<Purchase>> = _items.asStateFlow()
 
-    fun add(at: Long, kind: Kind, cents: Long, name: String): Purchase {
-        val p = Purchase(UUID.randomUUID().toString(), at, kind, cents, name.trim())
-        save(_items.value + p)
-        return p
+    /** Adds the items of one shop visit; returns the new group id. */
+    fun addBasket(at: Long, items: List<ItemDraft>): String {
+        val group = UUID.randomUUID().toString()
+        val added = items.map {
+            Purchase(UUID.randomUUID().toString(), at, it.kind, it.cents, it.name.trim(), group = group)
+        }
+        save(_items.value + added)
+        return group
+    }
+
+    /** Replaces a basket's items, keeping ids (and "finished" marks) of items that stay. */
+    fun replaceBasket(group: String, at: Long, items: List<ItemDraft>) {
+        val old = basket(group).associateBy { it.id }
+        val next = items.map { d ->
+            val prev = d.id?.let { old[it] }
+            Purchase(
+                id = prev?.id ?: UUID.randomUUID().toString(),
+                at = at,
+                kind = d.kind,
+                cents = d.cents,
+                name = d.name.trim(),
+                finishedAt = prev?.finishedAt?.takeIf { it > at && d.kind == Kind.TOBACCO },
+                group = group,
+            )
+        }
+        save(_items.value.filterNot { it.group == group } + next)
+    }
+
+    fun basket(group: String) = _items.value.filter { it.group == group }
+
+    fun removeBasket(group: String): List<Purchase> {
+        val removed = basket(group)
+        save(_items.value.filterNot { it.group == group })
+        return removed
+    }
+
+    /** Puts a basket back exactly as it was (undo). */
+    fun restoreBasket(group: String, items: List<Purchase>) {
+        save(_items.value.filterNot { it.group == group } + items)
     }
 
     fun update(p: Purchase) = save(_items.value.map { if (it.id == p.id) p else it })
 
     fun get(id: String) = _items.value.firstOrNull { it.id == id }
 
-    fun remove(id: String): Purchase? {
-        val found = get(id) ?: return null
-        save(_items.value.filterNot { it.id == id })
-        return found
-    }
 
-    fun restore(p: Purchase) {
-        if (get(p.id) == null) save(_items.value + p)
-    }
 
     fun replaceAll(list: List<Purchase>) = save(list)
 
@@ -218,7 +260,7 @@ class PurchaseStore(context: Context) {
         for (p in list) {
             val o = JSONObject()
                 .put("id", p.id).put("at", p.at).put("kind", p.kind.key)
-                .put("cents", p.cents).put("name", p.name)
+                .put("cents", p.cents).put("name", p.name).put("group", p.group)
             if (p.finishedAt != null) o.put("finishedAt", p.finishedAt)
             array.put(o)
         }
@@ -234,6 +276,7 @@ class PurchaseStore(context: Context) {
                 val id = o.optString("id").ifEmpty { return@mapNotNull null }
                 val at = o.optLong("at", -1).takeIf { it > 0 } ?: return@mapNotNull null
                 Purchase(
+                    group = o.optString("group").ifEmpty { id },
                     id = id,
                     at = at,
                     kind = Kind.of(o.optString("kind")),

@@ -69,7 +69,21 @@ class PurchaseMathTest {
         assertEquals(1000, m[4].count)
         val g = PurchaseMath.groups(purchases, zone)
         assertEquals(listOf("December 2026", "November 2026"), g.map { it.label })
-        assertEquals("t2", g[0].items[0].id)
+        assertEquals("t2", g[0].baskets[0].items[0].id)
+    }
+
+    @Test fun basketsGroupItemsOfOneVisit() {
+        val visit = listOf(
+            Purchase("a", at(12, 5), Kind.PAPERS, 80, "", group = "v1"),
+            Purchase("b", at(12, 5), Kind.TOBACCO, 1120, "GV", group = "v1"),
+            Purchase("c", at(12, 5), Kind.FILTERS, 150, "", group = "v1"),
+            Purchase("d", at(12, 6), Kind.OTHER, 200, "Lighter"),
+        )
+        val b = PurchaseMath.baskets(visit)
+        assertEquals(listOf("d", "v1"), b.map { it.group })
+        assertEquals(1350L, b[1].total)
+        assertEquals(listOf(Kind.TOBACCO, Kind.PAPERS, Kind.FILTERS), b[1].items.map { it.kind })
+        assertEquals(1550L, PurchaseMath.groups(visit, zone)[0].total)
     }
 
     @Test fun text() {

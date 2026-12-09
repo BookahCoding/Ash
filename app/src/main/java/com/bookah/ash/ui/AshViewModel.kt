@@ -2,6 +2,12 @@ package com.bookah.ash.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.bookah.ash.BuildConfig
+import com.bookah.ash.data.UpdateChecker
+import com.bookah.ash.data.UpdateResult
+import kotlinx.coroutines.launch
+import com.bookah.ash.data.ItemDraft
 import com.bookah.ash.data.Kind
 import com.bookah.ash.data.LogResult
 import com.bookah.ash.data.Purchase
@@ -14,6 +20,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.time.ZoneId
+
+/** One line of the purchase form as typed. */
+data class FormLine(val id: String?, val kind: Kind, val price: String, val name: String)
 
 /** A short message on the log button with a way to take the action back. */
 data class Notice(val id: Long, val label: String, val undo: () -> Unit)
@@ -29,6 +38,21 @@ class AshViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _justAdded = MutableStateFlow<String?>(null)
     val justAdded: StateFlow<String?> = _justAdded.asStateFlow()
+
+    private val _update = MutableStateFlow<UpdateResult.Available?>(null)
+    /** A newer release found by the check that runs once when the app opens. */
+    val update: StateFlow<UpdateResult.Available?> = _update.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val result = UpdateChecker.check(BuildConfig.VERSION_CODE)
+            if (result is UpdateResult.Available) _update.value = result
+        }
+    }
+
+    fun dismissUpdate() {
+        _update.value = null
+    }
 
     private var lastTap = 0L
     private var noticeSeq = 0L
@@ -91,26 +115,34 @@ class AshViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Returns an error message, or null when saved. [id] null means a new purchase. */
-    fun savePurchase(id: String?, at: Long, kind: Kind, priceText: String, name: String): String? {
-        val cents = PurchaseMath.parsePrice(priceText) ?: return "Enter the price, like 11.20."
+    /**
+     * Saves one shop visit. [group] null means a new purchase. Each line is
+     * (existing item id or null, kind, price text, name). Returns an error message, or null.
+     */
+    fun saveBasket(group: String?, at: Long, lines: List<FormLine>): String? {
+        if (lines.isEmpty()) return "Add at least one item."
         if (at > System.currentTimeMillis() + 15_000) return "That time hasn't happened yet."
-        if (id == null) {
-            val p = purchaseStore.add(at, kind, cents, name)
-            show("Added ${PurchaseMath.money(cents)}") { purchaseStore.remove(p.id) }
+        val drafts = lines.map { line ->
+            val cents = PurchaseMath.parsePrice(line.price)
+                ?: return "Enter a price for ${line.kind.label.lowercase()}, like 11.20."
+            ItemDraft(line.id, line.kind, cents, line.name)
+        }
+        val total = PurchaseMath.money(drafts.sumOf { it.cents })
+        if (group == null) {
+            val g = purchaseStore.addBasket(at, drafts)
+            show("Added $total") { purchaseStore.removeBasket(g) }
         } else {
-            val old = purchaseStore.get(id) ?: return null
-            val updated = old.copy(at = at, kind = kind, cents = cents, name = name.trim(),
-                finishedAt = old.finishedAt?.takeIf { it > at && kind == Kind.TOBACCO })
-            purchaseStore.update(updated)
-            show("Saved") { purchaseStore.update(old) }
+            val before = purchaseStore.basket(group)
+            purchaseStore.replaceBasket(group, at, drafts)
+            show("Saved $total") { purchaseStore.restoreBasket(group, before) }
         }
         return null
     }
 
-    fun removePurchase(id: String) {
-        val removed = purchaseStore.remove(id) ?: return
-        show("Purchase removed") { purchaseStore.restore(removed) }
+    fun removeBasket(group: String) {
+        val removed = purchaseStore.removeBasket(group)
+        if (removed.isEmpty()) return
+        show("Purchase removed") { purchaseStore.restoreBasket(group, removed) }
     }
 
     fun setFinished(id: String, finishedAt: Long?) {
