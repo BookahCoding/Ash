@@ -7,7 +7,7 @@ _Updated: 2026-12-09 (midday)_
 - ⋮ → About & updates: shows the version and checks the latest GitHub release.
 - Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main`; running the workflow by hand with `publish` ticked makes release `v1.0.<run>`.
 
-## Added 2026-12-09, second round
+## Added 2026-12-09, second round (released as v1.0.11)
 - Swipe between Smokes and Tobacco (HorizontalPager; header and tab switch pinned at the top).
 - Multi-item purchases: one visit, several items with their own prices (`group` field). Edit/remove works on the whole visit.
 - Update check on app start with a Download banner.
