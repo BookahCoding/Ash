@@ -106,6 +106,7 @@ fun rememberTickingNow(intervalMs: Long): Long {
 @Composable
 fun AshScreen(vm: AshViewModel = viewModel()) {
     val smokes by vm.smokes.collectAsStateWithLifecycle()
+    val purchases by vm.purchases.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
     val justAdded by vm.justAdded.collectAsStateWithLifecycle()
     val zone = ZoneId.systemDefault()
@@ -116,6 +117,9 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var clearOpen by rememberSaveable { mutableStateOf(false) }
     var aboutOpen by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(Tab.SMOKES) }
+    var months by rememberSaveable { mutableStateOf(6) }
+    var sheet by remember { mutableStateOf<SheetTarget?>(null) }
 
     val todayCount = SmokeMath.countOnDay(smokes, today, zone)
     val yesterdayCount = SmokeMath.countOnDay(smokes, today.minusDays(1), zone)
@@ -147,10 +151,28 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                 Column(Modifier.column()) {
                     Header(
                         today = SmokeMath.formatDayFull(today),
-                        clearEnabled = smokes.isNotEmpty(),
+                        clearEnabled = smokes.isNotEmpty() || purchases.isNotEmpty(),
                         onClear = { clearOpen = true },
                         onAbout = { aboutOpen = true },
                     )
+                    TabSwitch(tab) { tab = it }
+                }
+            }
+
+            if (tab == Tab.TOBACCO) {
+                tobaccoTab(
+                    purchases = purchases,
+                    smokes = smokes,
+                    nowMs = nowMs,
+                    zone = zone,
+                    months = months,
+                    onMonths = { months = it },
+                    onFinished = { id, at -> vm.setFinished(id, at) },
+                    onOpen = { sheet = it },
+                )
+            } else {
+            item(key = "smokes-top") {
+                Column(Modifier.column()) {
                     SinceLast(smokes)
                     Counts(todayCount, week)
                     if (showCompare) {
@@ -174,7 +196,7 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                             )
                             Text(rangeNote, style = textSm.copy(color = Ash.muted), modifier = Modifier.padding(top = 4.dp))
                         }
-                        Segmented(range) { range = it }
+                        Segmented(RANGES, range, label = { "${it}d" }, describe = { "$it days" }) { range = it }
                     }
                     DayChart(series = series, modifier = Modifier.padding(top = 16.dp))
                     Spacer(Modifier.height(32.dp))
@@ -239,13 +261,34 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                     )
                 }
             }
+            }
         }
 
         Dock(
+            label = if (tab == Tab.TOBACCO) "Log a purchase" else "Log a smoke",
             notice = notice,
-            onLog = { vm.logNow() },
+            onLog = {
+                if (tab == Tab.TOBACCO) {
+                    sheet = SheetTarget.New
+                    false
+                } else {
+                    vm.logNow()
+                }
+            },
             onUndo = { vm.undo() },
             modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    sheet?.let { target ->
+        PurchaseSheet(
+            target = target,
+            existing = (target as? SheetTarget.Edit)?.let { t -> purchases.firstOrNull { it.id == t.id } },
+            lastOf = { vm.lastOf(it) },
+            onSave = { id, at, kind, price, name -> vm.savePurchase(id, at, kind, price, name) },
+            onRemove = { vm.removePurchase(it) },
+            onFinished = { id, at -> vm.setFinished(id, at) },
+            onDismiss = { sheet = null },
         )
     }
 
@@ -265,7 +308,7 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
 }
 
 /** Centered column, max 448dp wide, 20dp side padding (".shell"). */
-private fun Modifier.column(): Modifier =
+internal fun Modifier.column(): Modifier =
     this.widthIn(max = 448.dp).fillMaxWidth().padding(horizontal = 20.dp)
 
 @Composable
@@ -372,29 +415,72 @@ private fun Counts(today: Int, week: Int) {
     }
 }
 
+enum class Tab { SMOKES, TOBACCO }
+
 @Composable
-private fun Segmented(selected: Int, onSelect: (Int) -> Unit) {
+private fun TabSwitch(selected: Tab, onSelect: (Tab) -> Unit) {
+    Row(
+        Modifier
+            .padding(top = 16.dp)
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(Ash.mist)
+            .padding(4.dp),
+    ) {
+        for (t in Tab.entries) {
+            val on = t == selected
+            val name = if (t == Tab.SMOKES) "Smokes" else "Tobacco"
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(CircleShape)
+                    .background(if (on) Ash.card else Color.Transparent)
+                    .clickable { onSelect(t) }
+                    .semantics { contentDescription = "$name tab" + if (on) ", selected" else "" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    name,
+                    style = textSm.copy(
+                        color = if (on) Ash.ink else Ash.muted,
+                        fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Segmented(
+    options: List<Int>,
+    selected: Int,
+    label: (Int) -> String,
+    describe: (Int) -> String,
+    onSelect: (Int) -> Unit,
+) {
     Row(
         Modifier
             .clip(CircleShape)
             .background(Ash.mist)
             .padding(4.dp),
     ) {
-        for (days in RANGES) {
-            val isOn = days == selected
+        for (value in options) {
+            val isOn = value == selected
             Box(
                 Modifier
                     .height(32.dp)
                     .widthIn(min = 44.dp)
                     .clip(CircleShape)
                     .background(if (isOn) Ash.card else Color.Transparent)
-                    .clickable { onSelect(days) }
+                    .clickable { onSelect(value) }
                     .padding(horizontal = 12.dp)
-                    .semantics { contentDescription = "$days days" + if (isOn) ", selected" else "" },
+                    .semantics { contentDescription = describe(value) + if (isOn) ", selected" else "" },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "${days}d",
+                    label(value),
                     style = textSm.copy(
                         color = if (isOn) Ash.ink else Ash.muted,
                         fontWeight = if (isOn) FontWeight.Medium else FontWeight.Normal,
@@ -449,6 +535,7 @@ private fun TimeRow(
 
 @Composable
 private fun Dock(
+    label: String,
     notice: Notice?,
     onLog: () -> Boolean,
     onUndo: () -> Unit,
@@ -500,7 +587,7 @@ private fun Dock(
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, tint = Ash.accentFg, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Log a smoke", style = textBase.copy(color = Ash.accentFg, fontWeight = FontWeight.Medium))
+                Text(label, style = textBase.copy(color = Ash.accentFg, fontWeight = FontWeight.Medium))
             }
             AnimatedVisibility(visible = notice != null, enter = fadeIn(), exit = fadeOut()) {
                 Row(Modifier.fillMaxHeight()) {

@@ -75,11 +75,18 @@ import kotlin.math.roundToInt
 
 /** Bars per day. Today in ink, other days in mist. Tap a bar for its date and count. */
 @Composable
-fun DayChart(series: List<DayBar>, modifier: Modifier = Modifier) {
+fun DayChart(
+    series: List<DayBar>,
+    modifier: Modifier = Modifier,
+    valueText: (Int) -> String = { it.toString() },
+    tooltip: (DayBar) -> String = { "${it.full} · ${it.count} ${if (it.count == 1) "smoke" else "smokes"}" },
+    description: String? = null,
+) {
     val peak = maxOf(1, series.maxOfOrNull { it.count } ?: 0)
     val today = series.firstOrNull { it.isToday }?.count ?: 0
     val total = series.sumOf { it.count }
     val avg = SmokeMath.formatAvg(if (series.isEmpty()) 0.0 else total.toDouble() / series.size)
+    val label = description ?: "Smokes per day. Today $today. Average $avg."
     val step = if (series.size > 14) 5 else if (series.size > 7) 2 else 1
     var selected by remember(series.size) { mutableIntStateOf(-1) }
     val measurer = rememberTextMeasurer()
@@ -87,7 +94,7 @@ fun DayChart(series: List<DayBar>, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
 
     Column(
-        modifier.semantics { contentDescription = "Smokes per day. Today $today. Average $avg." },
+        modifier.semantics { contentDescription = label },
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(144.dp)) {
             val widthPx = constraints.maxWidth.toFloat()
@@ -104,11 +111,10 @@ fun DayChart(series: List<DayBar>, modifier: Modifier = Modifier) {
                         }
                     },
             ) {
-                drawBars(series, peak, band, selected, measurer, labelStyle)
+                drawBars(series, peak, band, selected, measurer, labelStyle, valueText)
             }
             val sel = series.getOrNull(selected)
             if (sel != null) {
-                val noun = if (sel.count == 1) "smoke" else "smokes"
                 val centerX = band * selected + band / 2
                 Box(
                     Modifier
@@ -128,7 +134,7 @@ fun DayChart(series: List<DayBar>, modifier: Modifier = Modifier) {
                         .semantics { liveRegion = LiveRegionMode.Polite },
                 ) {
                     Text(
-                        "${sel.full} · ${sel.count} $noun",
+                        tooltip(sel),
                         style = textSm.copy(fontSize = 13.sp),
                         maxLines = 1,
                     )
@@ -160,6 +166,7 @@ private fun DrawScope.drawBars(
     selected: Int,
     measurer: androidx.compose.ui.text.TextMeasurer,
     labelStyle: TextStyle,
+    valueText: (Int) -> String,
 ) {
     val top = 18.dp.toPx()
     val chartH = size.height - top
@@ -176,7 +183,7 @@ private fun DrawScope.drawBars(
             val y = size.height - h
             val color = if (day.isToday) Ash.ink else Ash.mist
             drawTopRounded(left, y, barW, h, minOf(radius, h), color)
-            val layout = measurer.measure(day.count.toString(), labelStyle)
+            val layout = measurer.measure(valueText(day.count), labelStyle)
             drawText(
                 layout,
                 topLeft = Offset(cx - layout.size.width / 2f, y - layout.size.height - 2.dp.toPx()),
@@ -435,7 +442,7 @@ fun ClearDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
             Column(Modifier.padding(24.dp)) {
                 Text("Clear history?", style = textLg.copy(fontWeight = FontWeight.Medium))
                 Text(
-                    "This deletes every smoke stored on this phone.",
+                    "This deletes every smoke and purchase stored on this phone.",
                     style = textSm.copy(color = Ash.muted),
                     modifier = Modifier.padding(top = 8.dp),
                 )

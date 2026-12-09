@@ -2,7 +2,11 @@ package com.bookah.ash.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import com.bookah.ash.data.Kind
 import com.bookah.ash.data.LogResult
+import com.bookah.ash.data.Purchase
+import com.bookah.ash.data.PurchaseMath
+import com.bookah.ash.data.PurchaseStore
 import com.bookah.ash.data.Smoke
 import com.bookah.ash.data.SmokeMath
 import com.bookah.ash.data.SmokeStore
@@ -17,6 +21,8 @@ data class Notice(val id: Long, val label: String, val undo: () -> Unit)
 class AshViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SmokeStore(app)
     val smokes: StateFlow<List<Smoke>> = store.smokes
+    private val purchaseStore = PurchaseStore(app)
+    val purchases: StateFlow<List<Purchase>> = purchaseStore.items
 
     private val _notice = MutableStateFlow<Notice?>(null)
     val notice: StateFlow<Notice?> = _notice.asStateFlow()
@@ -73,9 +79,47 @@ class AshViewModel(app: Application) : AndroidViewModel(app) {
         show("Removed") { store.restore(removed) }
     }
 
+    /** Clears smokes and purchases together; undo brings both back. */
     fun clearAll() {
         val snapshot = store.smokes.value
+        val bought = purchaseStore.items.value
         store.clear()
-        show("History cleared") { store.replaceAll(snapshot) }
+        purchaseStore.replaceAll(emptyList())
+        show("History cleared") {
+            store.replaceAll(snapshot)
+            purchaseStore.replaceAll(bought)
+        }
     }
+
+    /** Returns an error message, or null when saved. [id] null means a new purchase. */
+    fun savePurchase(id: String?, at: Long, kind: Kind, priceText: String, name: String): String? {
+        val cents = PurchaseMath.parsePrice(priceText) ?: return "Enter the price, like 11.20."
+        if (at > System.currentTimeMillis() + 15_000) return "That time hasn't happened yet."
+        if (id == null) {
+            val p = purchaseStore.add(at, kind, cents, name)
+            show("Added ${PurchaseMath.money(cents)}") { purchaseStore.remove(p.id) }
+        } else {
+            val old = purchaseStore.get(id) ?: return null
+            val updated = old.copy(at = at, kind = kind, cents = cents, name = name.trim(),
+                finishedAt = old.finishedAt?.takeIf { it > at && kind == Kind.TOBACCO })
+            purchaseStore.update(updated)
+            show("Saved") { purchaseStore.update(old) }
+        }
+        return null
+    }
+
+    fun removePurchase(id: String) {
+        val removed = purchaseStore.remove(id) ?: return
+        show("Purchase removed") { purchaseStore.restore(removed) }
+    }
+
+    fun setFinished(id: String, finishedAt: Long?) {
+        val old = purchaseStore.get(id) ?: return
+        purchaseStore.update(old.copy(finishedAt = finishedAt))
+        show(if (finishedAt != null) "Marked finished" else "Marked open") { purchaseStore.update(old) }
+    }
+
+    /** Last name and price used for a kind, to pre-fill the form. */
+    fun lastOf(kind: Kind): Purchase? =
+        purchaseStore.items.value.filter { it.kind == kind }.maxByOrNull { it.at }
 }
