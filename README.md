@@ -10,6 +10,7 @@ A native Kotlin + Jetpack Compose port of the Ash web app (originally made in a 
 - **Per day** — bar chart for 7, 14 or 30 days. Today is the dark bar. Tap a bar to see its date and count.
 - **Times** — every smoke from the last 45 days, newest first, grouped by day. The bin removes one (with undo). Older smokes still count in the chart.
 - **Add time** — log one you forgot (date picker, then time picker). Future times are refused.
+- **Tobacco tab** — log tobacco, papers, filters or anything else you buy for smoking (price, optional name, date; pre-filled from the last one). It shows the current tobacco (days open, smokes from it, cost per smoke, when it will likely run out based on the last three), spending (this month, this year, per month, per smoke, yearly pace), a per-month chart and every purchase with how long it lasted. A tobacco ends when the next one is bought, or when you tap **Finished it**.
 - **⋮ menu → Clear history** — asks first, and can still be undone.
 - **⋮ menu → About & updates** — shows the version and checks GitHub for a newer release.
 
@@ -37,6 +38,8 @@ Android Studio (Ladybug or newer) or the command line with JDK 17 and the Androi
 | `app/src/main/java/com/bookah/ash/ui/AshViewModel.kt` | actions, undo, double-tap guard |
 | `app/src/main/java/com/bookah/ash/ui/AshScreen.kt` | the screen (port of `ash-app.tsx`) |
 | `app/src/main/java/com/bookah/ash/ui/Parts.kt` | chart, add-time form, clear dialog |
+| `app/src/main/java/com/bookah/ash/data/Purchases.kt` | purchases: storage and the lasted / spending math |
+| `app/src/main/java/com/bookah/ash/ui/TobaccoTab.kt` | Tobacco tab and the purchase sheet |
 | `app/src/main/java/com/bookah/ash/ui/Theme.kt` | colours and fonts (port of `styles.css`) |
 
 ## CI signing
