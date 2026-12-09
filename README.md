@@ -10,9 +10,9 @@ A native Kotlin + Jetpack Compose port of the Ash web app (originally made in a 
 - **Per day** — bar chart for 7, 14 or 30 days. Today is the dark bar. Tap a bar to see its date and count.
 - **Times** — every smoke from the last 45 days, newest first, grouped by day. The bin removes one (with undo). Older smokes still count in the chart.
 - **Add time** — log one you forgot (date picker, then time picker). Future times are refused.
-- **Tobacco tab** — log tobacco, papers, filters or anything else you buy for smoking (price, optional name, date; pre-filled from the last one). It shows the current tobacco (days open, smokes from it, cost per smoke, when it will likely run out based on the last three), spending (this month, this year, per month, per smoke, yearly pace), a per-month chart and every purchase with how long it lasted. A tobacco ends when the next one is bought, or when you tap **Finished it**.
+- **Tobacco tab** (swipe left/right to switch tabs) — log a shop visit with one or more items (tobacco, papers, filters, other), each with its own price, pre-filled from the last one of that kind. It shows the current tobacco (days open, smokes from it, cost per smoke, when it will likely run out based on the last three), spending (this month, this year, per month, per smoke, yearly pace), a per-month chart and every purchase with how long it lasted. A tobacco ends when the next one is bought, or when you tap **Finished it**.
 - **⋮ menu → Clear history** — asks first, and can still be undone.
-- **⋮ menu → About & updates** — shows the version and checks GitHub for a newer release.
+- **Updates** — the app checks GitHub for a newer release each time it opens and shows a small Download banner; ⋮ → About & updates checks by hand.
 
 Everything is stored only on the phone (app-private storage). Android's own backup includes it if you have device backup on.
 
