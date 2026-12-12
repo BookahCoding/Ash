@@ -200,7 +200,7 @@ object PurchaseMath {
 }
 
 /** Purchases, stored next to the smoke log (key "ash-purchases-v1"). */
-class PurchaseStore(context: Context) {
+class PurchaseStore private constructor(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("ash", Context.MODE_PRIVATE)
     private val _items = MutableStateFlow(load())
     val items: StateFlow<List<Purchase>> = _items.asStateFlow()
@@ -290,7 +290,13 @@ class PurchaseStore(context: Context) {
         }
     }
 
+
     companion object {
+        @Volatile private var shared: PurchaseStore? = null
+
+        /** One instance per process, so the app, widget and export all see the same data. */
+        fun get(context: Context): PurchaseStore =
+            shared ?: synchronized(this) { shared ?: PurchaseStore(context.applicationContext).also { shared = it } }
         private const val KEY = "ash-purchases-v1"
     }
 }

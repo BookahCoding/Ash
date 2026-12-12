@@ -9,6 +9,8 @@ import com.bookah.ash.data.ExportSettings
 import com.bookah.ash.data.Exporter
 import com.bookah.ash.data.UpdateChecker
 import com.bookah.ash.data.UpdateResult
+import com.bookah.ash.widget.refreshWidgets
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import com.bookah.ash.data.ItemDraft
 import com.bookah.ash.data.Kind
@@ -33,9 +35,9 @@ data class FormLine(val id: String?, val kind: Kind, val price: String, val name
 data class Notice(val id: Long, val label: String, val undo: () -> Unit)
 
 class AshViewModel(app: Application) : AndroidViewModel(app) {
-    private val store = SmokeStore(app)
+    private val store = SmokeStore.get(app)
     val smokes: StateFlow<List<Smoke>> = store.smokes
-    private val purchaseStore = PurchaseStore(app)
+    private val purchaseStore = PurchaseStore.get(app)
     val purchases: StateFlow<List<Purchase>> = purchaseStore.items
 
     private val _notice = MutableStateFlow<Notice?>(null)
@@ -44,7 +46,7 @@ class AshViewModel(app: Application) : AndroidViewModel(app) {
     private val _justAdded = MutableStateFlow<String?>(null)
     val justAdded: StateFlow<String?> = _justAdded.asStateFlow()
 
-    private val planStore = PlanStore(app)
+    private val planStore = PlanStore.get(app)
     val plan: StateFlow<Plan?> = planStore.plan
     val cravings: StateFlow<List<Long>> = planStore.cravings
     val myReasons: StateFlow<List<String>> = planStore.reasons
@@ -101,6 +103,12 @@ class AshViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // Keep the home-screen widget in step with the log and the plan.
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(store.smokes, planStore.plan) { a, b -> a to b }
+                .drop(1)
+                .collect { refreshWidgets(app) }
+        }
         ExportSchedule.apply(app, BuildConfig.VERSION_NAME)
         viewModelScope.launch {
             val result = UpdateChecker.check(BuildConfig.VERSION_CODE)

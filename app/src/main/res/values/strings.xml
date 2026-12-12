@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Ash</string>
+    <string name="widget_name">Ash</string>
+    <string name="widget_description">Today\'s limit, spacing, a quitting tip and a Log button</string>
 </resources>

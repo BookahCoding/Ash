@@ -70,6 +70,7 @@ import com.bookah.ash.data.PlanStatus
 import com.bookah.ash.data.PurchaseMath
 import com.bookah.ash.data.SmokeMath
 import com.bookah.ash.data.Swaps
+import com.bookah.ash.data.Tips
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
@@ -221,6 +222,11 @@ fun PlanCard(
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
+        Text(
+            "Tip: ${Tips.at(nowMs)}",
+            style = textSm.copy(color = Ash.muted),
+            modifier = Modifier.padding(top = 10.dp),
+        )
         Buttons(primary = "Craving?", onPrimary = onCraving, secondary = "Plan & tips", onSecondary = onPlan)
     }
 }

@@ -182,7 +182,7 @@ object Swaps {
 }
 
 /** Plan, cravings beaten, personal reasons and quit line, kept in app-private storage. */
-class PlanStore(context: Context) {
+class PlanStore private constructor(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("ash-plan", Context.MODE_PRIVATE)
 
     private val _plan = MutableStateFlow(loadPlan())
@@ -264,5 +264,13 @@ class PlanStore(context: Context) {
         (0 until a.length()).map { a.getString(it) }
     } catch (e: Exception) {
         emptyList()
+    }
+
+    companion object {
+        @Volatile private var shared: PlanStore? = null
+
+        /** One instance per process, so the app, widget and export all see the same data. */
+        fun get(context: Context): PlanStore =
+            shared ?: synchronized(this) { shared ?: PlanStore(context.applicationContext).also { shared = it } }
     }
 }
