@@ -81,8 +81,9 @@ fun DayChart(
     valueText: (Int) -> String = { it.toString() },
     tooltip: (DayBar) -> String = { "${it.full} · ${it.count} ${if (it.count == 1) "smoke" else "smokes"}" },
     description: String? = null,
+    targets: List<Int?>? = null,
 ) {
-    val peak = maxOf(1, series.maxOfOrNull { it.count } ?: 0)
+    val peak = maxOf(1, series.maxOfOrNull { it.count } ?: 0, targets?.filterNotNull()?.maxOrNull() ?: 0)
     val today = series.firstOrNull { it.isToday }?.count ?: 0
     val total = series.sumOf { it.count }
     val avg = SmokeMath.formatAvg(if (series.isEmpty()) 0.0 else total.toDouble() / series.size)
@@ -111,7 +112,7 @@ fun DayChart(
                         }
                     },
             ) {
-                drawBars(series, peak, band, selected, measurer, labelStyle, valueText)
+                drawBars(series, peak, band, selected, measurer, labelStyle, valueText, targets)
             }
             val sel = series.getOrNull(selected)
             if (sel != null) {
@@ -167,6 +168,7 @@ private fun DrawScope.drawBars(
     measurer: androidx.compose.ui.text.TextMeasurer,
     labelStyle: TextStyle,
     valueText: (Int) -> String,
+    targets: List<Int?>?,
 ) {
     val top = 18.dp.toPx()
     val chartH = size.height - top
@@ -189,6 +191,17 @@ private fun DrawScope.drawBars(
                 topLeft = Offset(cx - layout.size.width / 2f, y - layout.size.height - 2.dp.toPx()),
             )
         }
+    }
+    // Plan limits: a short ink tick per day at the limit's height.
+    targets?.forEachIndexed { i, t ->
+        if (t == null || i >= series.size) return@forEachIndexed
+        val y = size.height - chartH * t / peak
+        drawLine(
+            Ash.accent,
+            Offset(band * i + band * 0.12f, y),
+            Offset(band * (i + 1) - band * 0.12f, y),
+            1.5.dp.toPx(),
+        )
     }
     drawLine(Ash.line, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx())
 }

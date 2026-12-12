@@ -87,6 +87,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bookah.ash.data.Smoke
+import com.bookah.ash.data.PlanMath
+import com.bookah.ash.data.PurchaseMath
 import com.bookah.ash.data.SmokeMath
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -140,6 +142,16 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
     var reasonJustLogged by remember { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val triggers = remember(smokes, today) { SmokeMath.triggerStats(smokes, today, zone) }
+    val plan by vm.plan.collectAsStateWithLifecycle()
+    val cravings by vm.cravings.collectAsStateWithLifecycle()
+    val myReasons by vm.myReasons.collectAsStateWithLifecycle()
+    val quitLine by vm.quitLine.collectAsStateWithLifecycle()
+    val planStatus = plan?.let { PlanMath.status(it, smokes, today, zone, nowMs) }
+    var planOpen by rememberSaveable { mutableStateOf(false) }
+    var cravingOpen by rememberSaveable { mutableStateOf(false) }
+    val centsPerSmoke = remember(purchases, smokes, today) {
+        PurchaseMath.spending(purchases, smokes, today, zone, System.currentTimeMillis()).centsPerSmoke
+    }
 
     val todayCount = SmokeMath.countOnDay(smokes, today, zone)
     val yesterdayCount = SmokeMath.countOnDay(smokes, today.minusDays(1), zone)
@@ -208,6 +220,16 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
             } else {
             item(key = "smokes-top") {
                 Column(Modifier.column()) {
+                    PlanCard(
+                        plan = plan,
+                        status = planStatus,
+                        nowMs = nowMs,
+                        cravingsBeaten = cravings.size,
+                        centsPerSmoke = centsPerSmoke,
+                        onCraving = { cravingOpen = true },
+                        onPlan = { planOpen = true },
+                        modifier = Modifier.padding(top = 20.dp),
+                    )
                     SinceLast(smokes)
                     Counts(todayCount, week)
                     if (showCompare) {
@@ -233,7 +255,11 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                         }
                         Segmented(RANGES, range, label = { "${it}d" }, describe = { "$it days" }) { range = it }
                     }
-                    DayChart(series = series, modifier = Modifier.padding(top = 16.dp))
+                    DayChart(
+                        series = series,
+                        modifier = Modifier.padding(top = 16.dp),
+                        targets = plan?.let { p -> series.map { PlanMath.limitOn(p, it.date) } },
+                    )
                     TriggersSection(triggers, Modifier.padding(top = 32.dp))
                     Spacer(Modifier.height(32.dp))
                     Row(
@@ -348,6 +374,34 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                 onDismiss = { reasonFor = null },
             )
         }
+    }
+
+    if (planOpen) {
+        PlanSheet(
+            plan = plan,
+            suggestedBaseline = remember(smokes, today) { PlanMath.baseline(smokes, today, zone) },
+            reasons = myReasons,
+            onStart = { vm.startPlan(it) },
+            onEnd = { vm.endPlan() },
+            onReasons = { vm.setMyReasons(it) },
+            onDismiss = { planOpen = false },
+        )
+    }
+
+    if (cravingOpen) {
+        CravingSheet(
+            reasons = myReasons,
+            topTriggers = triggers.counts.map { it.tag },
+            quitLine = quitLine,
+            onBeaten = { vm.cravingBeaten() },
+            onSmoked = {
+                if (vm.logNow() && askReason) {
+                    reasonFor = vm.justAdded.value
+                    reasonJustLogged = true
+                }
+            },
+            onDismiss = { cravingOpen = false },
+        )
     }
 
     if (settingsOpen) {

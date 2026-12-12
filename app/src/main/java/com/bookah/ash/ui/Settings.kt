@@ -30,6 +30,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +63,8 @@ fun SettingsSheet(vm: AshViewModel, onDismiss: () -> Unit) {
     val askReason by vm.askReason.collectAsStateWithLifecycle()
     val export by vm.export.collectAsStateWithLifecycle()
     val exporting by vm.exporting.collectAsStateWithLifecycle()
+    val quitLine by vm.quitLine.collectAsStateWithLifecycle()
+    var quitLineText by remember { mutableStateOf(quitLine) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
@@ -101,6 +110,45 @@ fun SettingsSheet(vm: AshViewModel, onDismiss: () -> Unit) {
                 detail = "After you log a smoke, offer reasons like coffee or stress so you can see your triggers.",
                 checked = askReason,
                 onChange = { vm.setAskReason(it) },
+            )
+
+            Text(
+                "Quit line",
+                style = textSm.copy(fontWeight = FontWeight.Medium),
+                modifier = Modifier.padding(top = 28.dp).semantics { heading() },
+            )
+            Text(
+                "Free phone support from a quit line raises your chances. Add your country's number and the " +
+                    "craving helper shows a Call button. In Greece it's 1142.",
+                style = textSm.copy(color = Ash.muted),
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            BasicTextField(
+                value = quitLineText,
+                onValueChange = {
+                    quitLineText = it.filter { c -> c.isDigit() || c in "+ -()" }.take(20)
+                    vm.setQuitLine(quitLineText)
+                },
+                singleLine = true,
+                textStyle = textBase,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                cursorBrush = SolidColor(Ash.ink),
+                modifier = Modifier.padding(top = 8.dp).fillMaxWidth().semantics { contentDescription = "Quit line number" },
+                decorationBox = { inner ->
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Ash.paper)
+                            .border(1.dp, Ash.line, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (quitLineText.isEmpty()) Text("Phone number", style = textBase.copy(color = Ash.faint))
+                        inner()
+                    }
+                },
             )
 
             Text(

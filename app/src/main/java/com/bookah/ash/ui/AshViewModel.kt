@@ -12,6 +12,8 @@ import com.bookah.ash.data.UpdateResult
 import kotlinx.coroutines.launch
 import com.bookah.ash.data.ItemDraft
 import com.bookah.ash.data.Kind
+import com.bookah.ash.data.Plan
+import com.bookah.ash.data.PlanStore
 import com.bookah.ash.data.LogResult
 import com.bookah.ash.data.Purchase
 import com.bookah.ash.data.PurchaseMath
@@ -41,6 +43,35 @@ class AshViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _justAdded = MutableStateFlow<String?>(null)
     val justAdded: StateFlow<String?> = _justAdded.asStateFlow()
+
+    private val planStore = PlanStore(app)
+    val plan: StateFlow<Plan?> = planStore.plan
+    val cravings: StateFlow<List<Long>> = planStore.cravings
+    val myReasons: StateFlow<List<String>> = planStore.reasons
+    val quitLine: StateFlow<String> = planStore.quitLine
+
+    fun startPlan(plan: Plan) {
+        val before = planStore.plan.value
+        planStore.setPlan(plan)
+        show(if (plan.taperDays == 0) "Quit day set" else "Plan started") { planStore.setPlan(before) }
+    }
+
+    fun endPlan() {
+        val before = planStore.plan.value ?: return
+        planStore.setPlan(null)
+        show("Plan ended") { planStore.setPlan(before) }
+    }
+
+    /** A craving ridden out without smoking. */
+    fun cravingBeaten() {
+        val at = System.currentTimeMillis()
+        planStore.addCraving(at)
+        show("Craving beaten") { planStore.removeCraving(at) }
+    }
+
+    fun setMyReasons(list: List<String>) = planStore.setReasons(list.map { it.trim() }.filter { it.isNotEmpty() })
+
+    fun setQuitLine(number: String) = planStore.setQuitLine(number)
 
     private val _update = MutableStateFlow<UpdateResult.Available?>(null)
     /** A newer release found by the check that runs once when the app opens. */
