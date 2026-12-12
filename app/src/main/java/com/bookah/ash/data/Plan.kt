@@ -53,11 +53,16 @@ object PlanMath {
         else -> (0 until taperDays / 7).flatMap { w -> listOf(w * 7, w * 7 + 3) }
     }
 
-    /** Limits for each step: an even ladder from the baseline down, never below 1 before quit day. */
+    /**
+     * Limits for each step: an even ladder from about 85% of the baseline down to about 25% on the
+     * last step (cut by three quarters, then quit), never below 1 before quit day. For 12 a day over
+     * six steps that is 10, 9, 7, 6, 4, 3 — small, steady steps with no big drop near the end.
+     */
     fun limits(baseline: Int, steps: Int): List<Int> {
         val out = mutableListOf<Int>()
         for (k in 0 until steps) {
-            var v = Math.round(baseline.toDouble() * (steps - k) / (steps + 1)).toInt().coerceAtLeast(1)
+            val share = if (steps == 1) 0.25 else 0.85 - 0.60 * k / (steps - 1)
+            var v = Math.round(baseline * share).toInt().coerceAtLeast(1)
             if (out.isNotEmpty()) v = minOf(v, out.last())
             out.add(v)
         }

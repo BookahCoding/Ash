@@ -26,8 +26,10 @@ class PlanMathTest {
     }
 
     @Test fun threeWeekLadderLikeChrisPdf() {
-        // 12 a day over 3 weeks: 10, 9, 7, 5, 3, 2 then quit (the PDF used 10, 9, 7, 6, 4, 3).
-        assertEquals(listOf(10, 9, 7, 5, 3, 2), PlanMath.limits(12, 6))
+        // 12 a day over 3 weeks: 10, 9, 7, 6, 4, 3 then quit — same as Chris's PDF.
+        assertEquals(listOf(10, 9, 7, 6, 4, 3), PlanMath.limits(12, 6))
+        assertEquals(listOf(10, 7, 3), PlanMath.limits(12, 3))
+        assertEquals(listOf(10, 9, 8, 7, 6, 5, 4, 3), PlanMath.limits(12, 8))
         val plan = Plan(start, 21, 12, start.plusDays(21))
         val steps = PlanMath.steps(plan)
         assertEquals(start.plusDays(2), steps[0].end)          // Mon-Wed
