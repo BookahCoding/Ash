@@ -7,6 +7,11 @@ _Updated: 2026-12-12_
 - ⋮ → About & updates: shows the version and checks the latest GitHub release.
 - Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main`; running the workflow by hand with `publish` ticked makes release `v1.0.<run>`.
 
+## Added 2026-12-12, later (main screen plan info)
+- Under "Since last": next time that fits the plan's spacing / smokes left / over-limit note (`PlanMath.todayLine`).
+- Today count shows the day's limit; Tip card with Another tip (`data/Tips.kt`).
+- Branch `feature/widget` (home-screen widget) was abandoned: Chris meant the app's main screen. Not merged.
+
 ## Added 2026-12-12 (released as v1.0.19)
 - Quit plans (set day / 1–4 week taper), plan card, chart limits, craving helper, tips, quit line, smoke-free tracking.
 - Already on main but not released: reasons/triggers after logging, Settings sheet, scheduled export to a picked folder.
