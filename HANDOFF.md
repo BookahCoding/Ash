@@ -7,10 +7,11 @@ _Updated: 2026-12-12_
 - ⋮ → About & updates: shows the version and checks the latest GitHub release.
 - Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main`; running the workflow by hand with `publish` ticked makes release `v1.0.<run>`.
 
-## On branch feature/quit-plans (2026-12-12, not merged, not released)
+## Added 2026-12-12 (merged to main, released — see Released)
 - Quit plans (set day / 1–4 week taper), plan card, chart limits, craving helper, tips, quit line, smoke-free tracking.
 - Already on main but not released: reasons/triggers after logging, Settings sheet, scheduled export to a picked folder.
-- Next: Chris tries it, then merge to main and publish a release (needs his yes).
+- Taper ladder: even steps from ~85% to ~25% of baseline (12/day over 3 weeks = 10, 9, 7, 6, 4, 3).
+- Next: Chris tries it on the phone.
 
 ## Added 2026-12-09, second round (released as v1.0.11)
 - Swipe between Smokes and Tobacco (HorizontalPager; header and tab switch pinned at the top).
