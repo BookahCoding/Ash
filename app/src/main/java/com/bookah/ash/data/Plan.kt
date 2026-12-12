@@ -137,6 +137,28 @@ object PlanMath {
         )
     }
 
+    /**
+     * The plan line under "Since last" on a cutting-down day: when the next smoke fits the
+     * spacing, or how many are left. Null on days without a limit.
+     */
+    fun todayLine(plan: Plan, smokes: List<Smoke>, now: Long, zone: ZoneId): String? {
+        val today = SmokeMath.localDate(now, zone)
+        val s = status(plan, smokes, today, zone, now) as? PlanStatus.Cutting ?: return null
+        val left = s.limit - s.smoked
+        if (left < 0) return "${-left} over today's limit of ${s.limit}. Aim for tomorrow's number."
+        if (left == 0) return "That's today's limit of ${s.limit}."
+        val spacing = "one every ${spacing(s.limit)}"
+        val last = smokes.maxOfOrNull { it.at }
+        val next = last?.plus(16 * HOUR / s.limit)
+        return if (next != null && next > now && SmokeMath.localDate(next, zone) == today) {
+            val wait = (next - now + 59_999) / 60_000
+            val waitText = if (wait >= 60) "${wait / 60} h ${wait % 60} min" else "$wait min"
+            "Next after ${SmokeMath.formatClock(next, zone)} (in $waitText) · $spacing"
+        } else {
+            "$left left today · $spacing"
+        }
+    }
+
     /** Well-known health changes after the last cigarette (WHO). */
     val MILESTONES = listOf(
         Milestone(20 * 60_000L, "Heart rate and blood pressure drop"),

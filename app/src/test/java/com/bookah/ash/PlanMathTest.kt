@@ -57,6 +57,20 @@ class PlanMathTest {
         assertNull(PlanMath.spacing(0))
     }
 
+    @Test fun todayLine() {
+        val plan = Plan(start, 21, 12, start.plusDays(21))
+        val smokes = listOf(Smoke("a", ms(start, 8)), Smoke("b", ms(start, 9)))
+        // Limit 10 -> one every 96 min; last 09:00 -> next 10:36.
+        assertEquals(
+            "Next after 10:36 (in 1 h 6 min) · one every 1 h 35",
+            PlanMath.todayLine(plan, smokes, ms(start, 9) + 30 * 60_000L, zone),
+        )
+        assertEquals("8 left today · one every 1 h 35", PlanMath.todayLine(plan, smokes, ms(start, 12), zone))
+        assertNull(PlanMath.todayLine(plan, smokes, ms(start.minusDays(1), 12), zone))
+        val many = (0 until 11).map { Smoke("s$it", ms(start, 8 + it)) }
+        assertEquals("1 over today's limit of 10. Aim for tomorrow's number.", PlanMath.todayLine(plan, many, ms(start, 20), zone))
+    }
+
     @Test fun status() {
         val plan = Plan(start, 21, 12, start.plusDays(21))
         val day5 = start.plusDays(4)

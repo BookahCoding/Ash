@@ -56,6 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,7 +88,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bookah.ash.data.Smoke
+import com.bookah.ash.data.Plan
 import com.bookah.ash.data.PlanMath
+import com.bookah.ash.data.Tips
 import com.bookah.ash.data.PurchaseMath
 import com.bookah.ash.data.SmokeMath
 import kotlinx.coroutines.delay
@@ -230,8 +233,8 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                         onPlan = { planOpen = true },
                         modifier = Modifier.padding(top = 20.dp),
                     )
-                    SinceLast(smokes)
-                    Counts(todayCount, week)
+                    SinceLast(smokes, plan)
+                    Counts(todayCount, week, plan?.let { PlanMath.limitOn(it, today) })
                     if (showCompare) {
                         Text(
                             SmokeMath.vsYesterday(todayCount, yesterdayCount),
@@ -239,6 +242,7 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                             modifier = Modifier.padding(top = 16.dp),
                         )
                     }
+                    TipCard(nowMs, Modifier.padding(top = 24.dp))
                     Spacer(Modifier.height(32.dp))
                     Row(
                         Modifier.fillMaxWidth(),
@@ -508,7 +512,7 @@ private fun MoreMenu(clearEnabled: Boolean, onClear: () -> Unit, onAbout: () -> 
 }
 
 @Composable
-private fun SinceLast(smokes: List<Smoke>) {
+private fun SinceLast(smokes: List<Smoke>, plan: Plan?) {
     val latest = SmokeMath.latestAt(smokes)
     val nowMs = rememberTickingNow(1000)
     val zone = ZoneId.systemDefault()
@@ -526,11 +530,38 @@ private fun SinceLast(smokes: List<Smoke>) {
             style = textSm.copy(color = Ash.muted),
             modifier = Modifier.padding(top = 12.dp),
         )
+        plan?.let { PlanMath.todayLine(it, smokes, nowMs, zone) }?.let {
+            Text(it, style = textSm, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+/** A quitting tip that changes every half hour; "Another tip" steps through the list. */
+@Composable
+private fun TipCard(nowMs: Long, modifier: Modifier = Modifier) {
+    var shuffle by remember { mutableIntStateOf(0) }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Ash.card)
+            .border(1.dp, Ash.line, RoundedCornerShape(12.dp))
+            .padding(start = 14.dp, top = 12.dp, end = 4.dp, bottom = 4.dp),
+    ) {
+        Text("Tip", style = textSm.copy(color = Ash.muted))
+        Text(
+            Tips.at(nowMs, shuffle),
+            style = textBase,
+            modifier = Modifier.padding(top = 4.dp, end = 10.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButtonPlain("Another tip") { shuffle++ }
+        }
     }
 }
 
 @Composable
-private fun Counts(today: Int, week: Int) {
+private fun Counts(today: Int, week: Int, limit: Int?) {
     Row(
         Modifier
             .padding(top = 32.dp)
@@ -547,7 +578,15 @@ private fun Counts(today: Int, week: Int) {
             ) { value ->
                 Text("$value", style = figure(36))
             }
-            Text("Today", style = textSm.copy(color = Ash.muted), modifier = Modifier.padding(top = 8.dp))
+            Text(
+                when (limit) {
+                    null -> "Today"
+                    0 -> "Today · smoke-free day"
+                    else -> "Today · limit $limit"
+                },
+                style = textSm.copy(color = Ash.muted),
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(Ash.line))
         Column(Modifier.weight(1f).padding(start = 16.dp).semantics(mergeDescendants = true) {}) {
