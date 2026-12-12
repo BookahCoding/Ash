@@ -10,6 +10,11 @@ A native Kotlin + Jetpack Compose port of the Ash web app (originally made in a 
 - **Per day** — bar chart for 7, 14 or 30 days. Today is the dark bar. Tap a bar to see its date and count.
 - **Times** — every smoke from the last 45 days, newest first, grouped by day. The bin removes one (with undo). Older smokes still count in the chart.
 - **Add time** — log one you forgot (date picker, then time picker). Future times are refused.
+- **Reasons** — after logging, pick what's going on (coffee, after a meal, stress, …) or add your own; **Triggers** shows the most common ones over 30 days.
+- **Quit plans** — quit on a set day, or cut down over 1–4 weeks with daily limits (shown on the chart). The plan card shows today's count vs limit, then smoke-free time, money saved and health milestones after quit day.
+- **Craving helper** — 5-minute timer with paced breathing, your own reasons to quit, swaps for your top triggers and a call button for your quit line (set in Settings).
+- **Tips** — from NHS, HSE, WHO and Cochrane reviews (medicines and support, which smokes to cut first, before quit day, slips). Not medical advice.
+- **Export** — Settings → choose any folder via Android's folder picker (e.g. the Nextcloud app), daily/weekly/monthly, JSON and/or CSV. No server details or passwords are stored.
 - **Tobacco tab** (swipe left/right to switch tabs) — log a shop visit with one or more items (tobacco, papers, filters, other), each with its own price, pre-filled from the last one of that kind. It shows the current tobacco (days open, smokes from it, cost per smoke, when it will likely run out based on the last three), spending (this month, this year, per month, per smoke, yearly pace), a per-month chart and every purchase with how long it lasted. A tobacco ends when the next one is bought, or when you tap **Finished it**.
 - **⋮ menu → Clear history** — asks first, and can still be undone.
 - **Updates** — the app checks GitHub for a newer release each time it opens and shows a small Download banner; ⋮ → About & updates checks by hand.
@@ -40,6 +45,11 @@ Android Studio (Ladybug or newer) or the command line with JDK 17 and the Androi
 | `app/src/main/java/com/bookah/ash/ui/Parts.kt` | chart, add-time form, clear dialog |
 | `app/src/main/java/com/bookah/ash/data/Purchases.kt` | purchases: storage and the lasted / spending math |
 | `app/src/main/java/com/bookah/ash/ui/TobaccoTab.kt` | Tobacco tab and the purchase sheet |
+| `app/src/main/java/com/bookah/ash/data/Plan.kt` | quit plans: limits, status, milestones, swaps, storage |
+| `app/src/main/java/com/bookah/ash/data/Export.kt` | scheduled export (WorkManager + folder picker) |
+| `app/src/main/java/com/bookah/ash/ui/PlanUi.kt` | plan card, plan sheet with tips, craving helper |
+| `app/src/main/java/com/bookah/ash/ui/Reasons.kt` | reason sheet and Triggers |
+| `app/src/main/java/com/bookah/ash/ui/Settings.kt` | settings sheet |
 | `app/src/main/java/com/bookah/ash/ui/Theme.kt` | colours and fonts (port of `styles.css`) |
 
 ## CI signing

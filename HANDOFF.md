@@ -1,11 +1,16 @@
 # Handoff
 
-_Updated: 2026-12-09 (midday)_
+_Updated: 2026-12-12_
 
 ## Done
 - Full native port of the web app: log button with undo, live since-last timer, today/week counts, compare with yesterday, per-day chart (7/14/30, tap a bar), times list (45 days, grouped, remove with undo), add a past time (date + time pickers), clear history with undo.
 - ⋮ → About & updates: shows the version and checks the latest GitHub release.
 - Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main`; running the workflow by hand with `publish` ticked makes release `v1.0.<run>`.
+
+## On branch feature/quit-plans (2026-12-12, not merged, not released)
+- Quit plans (set day / 1–4 week taper), plan card, chart limits, craving helper, tips, quit line, smoke-free tracking.
+- Already on main but not released: reasons/triggers after logging, Settings sheet, scheduled export to a picked folder.
+- Next: Chris tries it, then merge to main and publish a release (needs his yes).
 
 ## Added 2026-12-09, second round (released as v1.0.11)
 - Swipe between Smokes and Tobacco (HorizontalPager; header and tab switch pinned at the top).
