@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -78,6 +79,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -132,6 +134,12 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
     val update by vm.update.collectAsStateWithLifecycle()
     var months by rememberSaveable { mutableStateOf(6) }
     var sheet by remember { mutableStateOf<SheetTarget?>(null) }
+    val askReason by vm.askReason.collectAsStateWithLifecycle()
+    // Smoke whose "What's going on?" sheet is open; [reasonJustLogged] means it opened right after logging.
+    var reasonFor by remember { mutableStateOf<String?>(null) }
+    var reasonJustLogged by remember { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    val triggers = remember(smokes, today) { SmokeMath.triggerStats(smokes, today, zone) }
 
     val todayCount = SmokeMath.countOnDay(smokes, today, zone)
     val yesterdayCount = SmokeMath.countOnDay(smokes, today.minusDays(1), zone)
@@ -162,6 +170,7 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                         clearEnabled = smokes.isNotEmpty() || purchases.isNotEmpty(),
                         onClear = { clearOpen = true },
                         onAbout = { aboutOpen = true },
+                        onSettings = { settingsOpen = true },
                     )
                     TabSwitch(tab) { scope.launch { pager.animateScrollToPage(it.ordinal) } }
                     update?.let { u ->
@@ -225,6 +234,7 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                         Segmented(RANGES, range, label = { "${it}d" }, describe = { "$it days" }) { range = it }
                     }
                     DayChart(series = series, modifier = Modifier.padding(top = 16.dp))
+                    TriggersSection(triggers, Modifier.padding(top = 32.dp))
                     Spacer(Modifier.height(32.dp))
                     Row(
                         Modifier.fillMaxWidth(),
@@ -243,7 +253,13 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                             nowMs = System.currentTimeMillis(),
                             onSubmit = { at ->
                                 val error = vm.addPast(at)
-                                if (error == null) adding = false
+                                if (error == null) {
+                                    adding = false
+                                    if (askReason) {
+                                        reasonFor = vm.justAdded.value
+                                        reasonJustLogged = true
+                                    }
+                                }
                                 error
                             },
                         )
@@ -273,6 +289,10 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                         zone = zone,
                         modifier = Modifier.column().animateItem(),
                         onRemove = { vm.remove(smoke.id) },
+                        onOpen = {
+                            reasonFor = smoke.id
+                            reasonJustLogged = false
+                        },
                     )
                 }
             }
@@ -300,12 +320,38 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                     sheet = SheetTarget.New
                     false
                 } else {
-                    vm.logNow()
+                    val logged = vm.logNow()
+                    if (logged && askReason) {
+                        reasonFor = vm.justAdded.value
+                        reasonJustLogged = true
+                    }
+                    logged
                 }
             },
             onUndo = { vm.undo() },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+    }
+
+    reasonFor?.let { id ->
+        val smoke = smokes.firstOrNull { it.id == id }
+        if (smoke == null) {
+            // Undone or removed while the sheet was open.
+            reasonFor = null
+        } else {
+            ReasonSheet(
+                smoke = smoke,
+                suggestions = remember(smokes.size) { SmokeMath.suggestions(smokes) },
+                justLogged = reasonJustLogged,
+                onSave = { tags, note -> vm.setReason(id, tags, note, quiet = reasonJustLogged) },
+                onTurnOff = { vm.setAskReason(false) },
+                onDismiss = { reasonFor = null },
+            )
+        }
+    }
+
+    if (settingsOpen) {
+        SettingsSheet(vm = vm, onDismiss = { settingsOpen = false })
     }
 
     sheet?.let { target ->
@@ -340,7 +386,13 @@ internal fun Modifier.column(): Modifier =
     this.widthIn(max = 448.dp).fillMaxWidth().padding(horizontal = 20.dp)
 
 @Composable
-private fun Header(today: String, clearEnabled: Boolean, onClear: () -> Unit, onAbout: () -> Unit) {
+private fun Header(
+    today: String,
+    clearEnabled: Boolean,
+    onClear: () -> Unit,
+    onAbout: () -> Unit,
+    onSettings: () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -353,13 +405,13 @@ private fun Header(today: String, clearEnabled: Boolean, onClear: () -> Unit, on
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(today, style = textSm.copy(color = Ash.muted))
-            MoreMenu(clearEnabled = clearEnabled, onClear = onClear, onAbout = onAbout)
+            MoreMenu(clearEnabled = clearEnabled, onClear = onClear, onAbout = onAbout, onSettings = onSettings)
         }
     }
 }
 
 @Composable
-private fun MoreMenu(clearEnabled: Boolean, onClear: () -> Unit, onAbout: () -> Unit) {
+private fun MoreMenu(clearEnabled: Boolean, onClear: () -> Unit, onAbout: () -> Unit, onSettings: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.size(44.dp)) {
@@ -379,6 +431,14 @@ private fun MoreMenu(clearEnabled: Boolean, onClear: () -> Unit, onAbout: () -> 
                 onClick = {
                     open = false
                     onClear()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("Settings", style = textSm) },
+                colors = MenuDefaults.itemColors(textColor = Ash.ink),
+                onClick = {
+                    open = false
+                    onSettings()
                 },
             )
             DropdownMenuItem(
@@ -540,14 +600,31 @@ private fun TimeRow(
     zone: ZoneId,
     modifier: Modifier,
     onRemove: () -> Unit,
+    onOpen: () -> Unit,
 ) {
+    val reason = (smoke.tags + listOfNotNull(smoke.note.ifBlank { null })).joinToString(" · ")
     Column(modifier) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = figure(18))
+            Row(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 44.dp)
+                    .clickable(onClickLabel = "Add or change the reason", onClick = onOpen),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, style = figure(18))
+                Text(
+                    reason.ifEmpty { "Add reason" },
+                    style = textSm.copy(color = if (reason.isEmpty()) Ash.faint else Ash.muted),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 12.dp).weight(1f),
+                )
+            }
             IconButton(onClick = onRemove, modifier = Modifier.size(44.dp)) {
                 Icon(
                     Icons.Outlined.Delete,

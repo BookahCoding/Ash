@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bookah.ash.BuildConfig
+import com.bookah.ash.data.ExportSchedule
+import com.bookah.ash.data.ExportSettings
+import com.bookah.ash.data.Exporter
 import com.bookah.ash.data.UpdateChecker
 import com.bookah.ash.data.UpdateResult
 import kotlinx.coroutines.launch
@@ -43,7 +46,31 @@ class AshViewModel(app: Application) : AndroidViewModel(app) {
     /** A newer release found by the check that runs once when the app opens. */
     val update: StateFlow<UpdateResult.Available?> = _update.asStateFlow()
 
+    private val _export = MutableStateFlow(ExportSettings.load(app))
+    val export: StateFlow<ExportSettings> = _export.asStateFlow()
+    private val _exporting = MutableStateFlow(false)
+    val exporting: StateFlow<Boolean> = _exporting.asStateFlow()
+
+    /** Saves export settings and (re)schedules the repeating export. */
+    fun updateExport(change: (ExportSettings) -> ExportSettings) {
+        val next = change(ExportSettings.load(getApplication()))
+        ExportSettings.save(getApplication(), next)
+        _export.value = next
+        ExportSchedule.apply(getApplication(), BuildConfig.VERSION_NAME)
+    }
+
+    fun exportNow() {
+        if (_exporting.value) return
+        _exporting.value = true
+        viewModelScope.launch {
+            Exporter.run(getApplication(), BuildConfig.VERSION_NAME)
+            _export.value = ExportSettings.load(getApplication())
+            _exporting.value = false
+        }
+    }
+
     init {
+        ExportSchedule.apply(app, BuildConfig.VERSION_NAME)
         viewModelScope.launch {
             val result = UpdateChecker.check(BuildConfig.VERSION_CODE)
             if (result is UpdateResult.Available) _update.value = result
@@ -52,6 +79,27 @@ class AshViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissUpdate() {
         _update.value = null
+    }
+
+    private val settings = app.getSharedPreferences("ash-settings", android.content.Context.MODE_PRIVATE)
+    private val _askReason = MutableStateFlow(settings.getBoolean("ask-reason", true))
+    /** Whether "What's going on?" opens after logging a smoke. */
+    val askReason: StateFlow<Boolean> = _askReason.asStateFlow()
+
+    fun setAskReason(on: Boolean) {
+        _askReason.value = on
+        settings.edit().putBoolean("ask-reason", on).apply()
+    }
+
+    /** [quiet] skips the undo notice (right after logging, Undo should still undo the log). */
+    fun setReason(id: String, tags: List<String>, note: String, quiet: Boolean = false) {
+        val before = smokes.value.firstOrNull { it.id == id } ?: return
+        if (before.tags == tags && before.note == note.trim()) return
+        store.setReason(id, tags, note)
+        if (quiet) return
+        show(if (tags.isEmpty() && note.isBlank()) "Reason cleared" else "Saved") {
+            store.setReason(id, before.tags, before.note)
+        }
     }
 
     private var lastTap = 0L

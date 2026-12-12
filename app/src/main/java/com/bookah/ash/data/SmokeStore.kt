@@ -31,6 +31,10 @@ class SmokeStore(context: Context) {
         return LogResult.Ok(smoke)
     }
 
+    fun setReason(id: String, tags: List<String>, note: String) {
+        save(_smokes.value.map { if (it.id == id) it.copy(tags = tags, note = note.trim()) else it })
+    }
+
     fun remove(id: String): Smoke? {
         val found = _smokes.value.firstOrNull { it.id == id } ?: return null
         save(_smokes.value.filterNot { it.id == id })
@@ -50,7 +54,10 @@ class SmokeStore(context: Context) {
         _smokes.value = list
         val array = JSONArray()
         for (smoke in list) {
-            array.put(JSONObject().put("id", smoke.id).put("at", smoke.at))
+            val o = JSONObject().put("id", smoke.id).put("at", smoke.at)
+            if (smoke.tags.isNotEmpty()) o.put("tags", JSONArray(smoke.tags))
+            if (smoke.note.isNotEmpty()) o.put("note", smoke.note)
+            array.put(o)
         }
         prefs.edit().putString(KEY, array.toString()).apply()
     }
@@ -63,7 +70,10 @@ class SmokeStore(context: Context) {
                 val obj = array.optJSONObject(i) ?: return@mapNotNull null
                 val id = obj.optString("id").ifEmpty { return@mapNotNull null }
                 val at = obj.optLong("at", -1L).takeIf { it > 0 } ?: return@mapNotNull null
-                Smoke(id, at)
+                val tagArray = obj.optJSONArray("tags")
+                val tags = if (tagArray == null) emptyList()
+                else (0 until tagArray.length()).map { tagArray.optString(it) }.filter { it.isNotBlank() }
+                Smoke(id, at, tags, obj.optString("note"))
             }
         } catch (e: Exception) {
             emptyList()

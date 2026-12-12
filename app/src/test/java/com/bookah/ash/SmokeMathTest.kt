@@ -48,6 +48,25 @@ class SmokeMathTest {
         assertEquals("22:15", SmokeMath.clockLabel(smokes[2].at, r.groups[1].items, zone))
     }
 
+    @Test fun triggers() {
+        val tagged = listOf(
+            Smoke("1", at(2026, 12, 8, 8, 0), listOf("Coffee", "Waking up")),
+            Smoke("2", at(2026, 12, 8, 13, 0), listOf("After a meal")),
+            Smoke("3", at(2026, 12, 7, 8, 0), listOf("Coffee")),
+            Smoke("4", at(2026, 12, 7, 9, 0)),
+            Smoke("5", at(2026, 12, 7, 18, 0), listOf("Gym")),
+            Smoke("6", at(2026, 10, 1, 8, 0), listOf("Coffee")),   // outside 30 days
+        )
+        val s = SmokeMath.triggerStats(tagged, today, zone)
+        assertEquals(5, s.total)
+        assertEquals(4, s.tagged)
+        assertEquals("Coffee", s.counts[0].tag)
+        assertEquals(2, s.counts[0].count)
+        val sug = SmokeMath.suggestions(tagged)
+        assertEquals("Coffee", sug[0])
+        assertEquals("Gym", sug.last())
+    }
+
     @Test fun text() {
         assertEquals("00:00:05", SmokeMath.formatElapsed(5_000))
         assertEquals("1d 02:03:04", SmokeMath.formatElapsed(((26 * 3600) + 3 * 60 + 4) * 1000L))

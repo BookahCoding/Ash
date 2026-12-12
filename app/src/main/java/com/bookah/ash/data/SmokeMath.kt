@@ -9,8 +9,23 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
-/** One logged smoke. [at] is epoch milliseconds. */
-data class Smoke(val id: String, val at: Long)
+/** One logged smoke. [at] is epoch milliseconds; [tags] are the chosen reasons, [note] free text. */
+data class Smoke(
+    val id: String,
+    val at: Long,
+    val tags: List<String> = emptyList(),
+    val note: String = "",
+)
+
+data class TriggerCount(val tag: String, val count: Int)
+
+data class TriggerStats(val counts: List<TriggerCount>, val tagged: Int, val total: Int)
+
+/** Reasons offered first in the "What's going on?" sheet. */
+val DEFAULT_TRIGGERS = listOf(
+    "Coffee", "After a meal", "Commute", "Stress", "Boredom", "Work break",
+    "With friends", "Alcohol", "Waking up", "Before bed", "Craving",
+)
 
 data class DayBar(
     val date: LocalDate,
@@ -97,6 +112,23 @@ object SmokeMath {
         today -> "Today"
         today.minusDays(1) -> "Yesterday"
         else -> day.format(dayFull)
+    }
+
+    /** How often each reason came up in the last [days] days, most common first. */
+    fun triggerStats(smokes: List<Smoke>, today: LocalDate, zone: ZoneId, days: Int = 30): TriggerStats {
+        val from = startOf(today.minusDays((days - 1).toLong()), zone)
+        val recent = smokes.filter { it.at >= from }
+        val counts = recent.flatMap { it.tags }.groupingBy { it }.eachCount()
+            .map { TriggerCount(it.key, it.value) }
+            .sortedWith(compareByDescending<TriggerCount> { it.count }.thenBy { it.tag })
+        return TriggerStats(counts, recent.count { it.tags.isNotEmpty() }, recent.size)
+    }
+
+    /** Reasons to offer: the defaults, then Chris's own ones by how often he used them. */
+    fun suggestions(smokes: List<Smoke>): List<String> {
+        val own = smokes.flatMap { it.tags }.filter { it !in DEFAULT_TRIGGERS }
+            .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+        return DEFAULT_TRIGGERS + own
     }
 
     fun formatElapsed(ms: Long): String {
