@@ -7,7 +7,7 @@ _Updated: 2026-12-15_
 - ⋮ → About & updates: shows the version and checks the latest GitHub release.
 - Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main`; running the workflow by hand with `publish` ticked makes release `v1.0.<run>`.
 
-## Added 2026-12-15 (pacing)
+## Added 2026-12-15 (pacing, released as v1.0.29)
 - Plan spacing is recalculated after every smoke: time left until the day ends / smokes left (`PlanMath.pace`, `todayLine`).
 - Setting "My day ends around" (21:00–02:00, default 23:00), stored as `day-end-hour` in `ash-settings`.
 
@@ -31,6 +31,7 @@ _Updated: 2026-12-15_
 - Tobacco tab: purchase log (tobacco/papers/filters/other), current tobacco with run-out estimate, spending stats, per-month chart, purchase list with edit/remove. Tests in `PurchaseMathTest`.
 
 ## Released
+- v1.0.29: spacing recalculated after every smoke, day-end setting — https://github.com/BookahCoding/Ash/releases/tag/v1.0.29
 - v1.0.24: main-screen plan line, limit label, tip card — https://github.com/BookahCoding/Ash/releases/tag/v1.0.24
 - v1.0.19: reasons/triggers, export, quit plans, craving helper — https://github.com/BookahCoding/Ash/releases/tag/v1.0.19
 - v1.0.11: swipe tabs, multi-item purchases, update check
