@@ -101,6 +101,7 @@ fun PlanCard(
     centsPerSmoke: Double?,
     onCraving: () -> Unit,
     onPlan: () -> Unit,
+    pace: PlanMath.Pace? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -151,7 +152,8 @@ fun PlanCard(
                 val left = status.limit - status.smoked
                 Text(
                     when {
-                        left > 0 -> "$left left · about one every ${PlanMath.spacing(status.limit)}"
+                        left > 0 -> pace?.gapMs?.let { "$left left · about one every ${PlanMath.gapText(it)} to stay on track" }
+                            ?: "$left left today"
                         left == 0 -> "That's today's limit."
                         else -> "${-left} over today's limit. Don't make it up tomorrow — just aim for tomorrow's number."
                     },
@@ -453,7 +455,7 @@ private fun Schedule(plan: Plan) {
         ScheduleRow(day(plan.quitDate), "Quit day", "0")
         if (plan.taperDays > 0) {
             Text(
-                "Spacing assumes about 16 waking hours. Unused smokes don't carry over to the next day.",
+                "Spacing here assumes about 16 waking hours. On the day, Ash works it out again after every smoke. Unused smokes don't carry over.",
                 style = textSm.copy(color = Ash.faint),
                 modifier = Modifier.padding(top = 6.dp),
             )

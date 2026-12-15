@@ -57,18 +57,35 @@ class PlanMathTest {
         assertNull(PlanMath.spacing(0))
     }
 
-    @Test fun todayLine() {
-        val plan = Plan(start, 21, 12, start.plusDays(21))
-        val smokes = listOf(Smoke("a", ms(start, 8)), Smoke("b", ms(start, 9)))
-        // Limit 10 -> one every 96 min; last 09:00 -> next 10:36.
+    @Test fun paceRecalculatesAfterEachSmoke() {
+        val plan = Plan(start, 21, 12, start.plusDays(21)) // limit 10 on day 1
+        // Nothing yet at 08:00, day ends 23:00: 15 h for 10 -> one every 1 h 30.
         assertEquals(
-            "Next after 10:36 (in 1 h 6 min) · one every 1 h 35",
-            PlanMath.todayLine(plan, smokes, ms(start, 9) + 30 * 60_000L, zone),
+            "10 left today · about one every 1 h 30 until 23:00",
+            PlanMath.todayLine(plan, emptyList(), ms(start, 8), zone, 23),
         )
-        assertEquals("8 left today · one every 1 h 35", PlanMath.todayLine(plan, smokes, ms(start, 12), zone))
-        assertNull(PlanMath.todayLine(plan, smokes, ms(start.minusDays(1), 12), zone))
+        // Smoked at 09:00: 14 h left for 9 -> 1 h 33 -> next after 10:33.
+        val one = listOf(Smoke("a", ms(start, 9)))
+        assertEquals(
+            "Next after 10:33 (in 1 h 4 min) · 9 left, one every 1 h 33 until 23:00",
+            PlanMath.todayLine(plan, one, ms(start, 9, 30), zone, 23),
+        )
+        // Two more close together at 10:00 and 10:10: 12 h 50 left for 7 -> 1 h 50 -> 12:00.
+        val three = one + Smoke("b", ms(start, 10)) + Smoke("c", ms(start, 10, 10))
+        val p = PlanMath.pace(plan, three, ms(start, 10, 15), zone, 23)!!
+        assertEquals(7, p.left)
+        assertEquals(110 * 60_000L, p.gapMs)
+        assertEquals(ms(start, 12, 0), p.nextAt)
+        // Past the next time: recalculated from now. 18:00, 5 h for 7 -> 42 min.
+        assertEquals(
+            "7 left today · about one every 42 min until 23:00",
+            PlanMath.todayLine(plan, three, ms(start, 18), zone, 23),
+        )
+        // Day ending after midnight.
+        assertEquals(ms(start.plusDays(1), 1), PlanMath.dayEnd(start, 1, zone))
+        assertNull(PlanMath.todayLine(plan, three, ms(start.minusDays(1), 12), zone, 23))
         val many = (0 until 11).map { Smoke("s$it", ms(start, 8 + it)) }
-        assertEquals("1 over today's limit of 10. Aim for tomorrow's number.", PlanMath.todayLine(plan, many, ms(start, 20), zone))
+        assertEquals("1 over today's limit of 10. Aim for tomorrow's number.", PlanMath.todayLine(plan, many, ms(start, 20), zone, 23))
     }
 
     @Test fun status() {

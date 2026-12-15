@@ -54,6 +54,8 @@ import com.bookah.ash.data.ExportFormat
 import com.bookah.ash.data.SmokeMath
 import java.time.ZoneId
 
+private val DAY_END = listOf(21, 22, 23, 0, 1, 2)
+
 private val EVERY = listOf(0 to "Off", 1 to "Daily", 7 to "Weekly", 30 to "Monthly")
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -64,6 +66,7 @@ fun SettingsSheet(vm: AshViewModel, onDismiss: () -> Unit) {
     val export by vm.export.collectAsStateWithLifecycle()
     val exporting by vm.exporting.collectAsStateWithLifecycle()
     val quitLine by vm.quitLine.collectAsStateWithLifecycle()
+    val dayEndHour by vm.dayEndHour.collectAsStateWithLifecycle()
     var quitLineText by remember { mutableStateOf(quitLine) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -111,6 +114,20 @@ fun SettingsSheet(vm: AshViewModel, onDismiss: () -> Unit) {
                 checked = askReason,
                 onChange = { vm.setAskReason(it) },
             )
+
+            Text(
+                "My day ends around",
+                style = textSm.copy(fontWeight = FontWeight.Medium),
+                modifier = Modifier.padding(top = 28.dp).semantics { heading() },
+            )
+            Text(
+                "With a plan, Ash spreads the smokes you have left evenly until this time, and works it out again after every smoke.",
+                style = textSm.copy(color = Ash.muted),
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
+            Chips(DAY_END.map { "%02d:00".format(it) }, DAY_END.indexOf(dayEndHour).coerceAtLeast(0)) { i ->
+                vm.setDayEndHour(DAY_END[i])
+            }
 
             Text(
                 "Quit line",

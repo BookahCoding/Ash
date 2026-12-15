@@ -117,6 +117,15 @@ class AshViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether "What's going on?" opens after logging a smoke. */
     val askReason: StateFlow<Boolean> = _askReason.asStateFlow()
 
+    private val _dayEnd = MutableStateFlow(settings.getInt("day-end-hour", 23))
+    /** Hour the day ends for plan spacing (0-23; hours before 6 mean after midnight). */
+    val dayEndHour: StateFlow<Int> = _dayEnd.asStateFlow()
+
+    fun setDayEndHour(hour: Int) {
+        _dayEnd.value = hour
+        settings.edit().putInt("day-end-hour", hour).apply()
+    }
+
     fun setAskReason(on: Boolean) {
         _askReason.value = on
         settings.edit().putBoolean("ask-reason", on).apply()

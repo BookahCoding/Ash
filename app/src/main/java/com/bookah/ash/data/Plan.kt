@@ -137,25 +137,62 @@ object PlanMath {
         )
     }
 
+    /** When "today" ends for spacing: [dayEndHour] today, or the next morning for hours before 6. */
+    fun dayEnd(today: LocalDate, dayEndHour: Int, zone: ZoneId): Long {
+        val date = if (dayEndHour < 6) today.plusDays(1) else today
+        return date.atTime(dayEndHour % 24, 0).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    /** "1 h 35", "40 min". */
+    fun gapText(ms: Long): String {
+        val mins = (ms / 60_000).coerceAtLeast(1)
+        val h = mins / 60
+        val m = mins % 60
+        return when {
+            h == 0L -> "$m min"
+            m == 0L -> "$h h"
+            else -> "$h h $m"
+        }
+    }
+
     /**
-     * The plan line under "Since last" on a cutting-down day: when the next smoke fits the
-     * spacing, or how many are left. Null on days without a limit.
+     * Today's pacing, recalculated after every smoke: the time left until the day ends, shared
+     * evenly by the smokes left. Null when no limit applies today.
      */
-    fun todayLine(plan: Plan, smokes: List<Smoke>, now: Long, zone: ZoneId): String? {
+    data class Pace(val limit: Int, val left: Int, val gapMs: Long?, val nextAt: Long?, val dayEnd: Long)
+
+    fun pace(plan: Plan, smokes: List<Smoke>, now: Long, zone: ZoneId, dayEndHour: Int): Pace? {
         val today = SmokeMath.localDate(now, zone)
         val s = status(plan, smokes, today, zone, now) as? PlanStatus.Cutting ?: return null
         val left = s.limit - s.smoked
-        if (left < 0) return "${-left} over today's limit of ${s.limit}. Aim for tomorrow's number."
-        if (left == 0) return "That's today's limit of ${s.limit}."
-        val spacing = "one every ${spacing(s.limit)}"
-        val last = smokes.maxOfOrNull { it.at }
-        val next = last?.plus(16 * HOUR / s.limit)
-        return if (next != null && next > now && SmokeMath.localDate(next, zone) == today) {
+        val end = dayEnd(today, dayEndHour, zone)
+        if (left <= 0 || now >= end) return Pace(s.limit, left, null, null, end)
+        val dayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val lastToday = smokes.filter { it.at in dayStart until now + 1 }.maxOfOrNull { it.at }
+        if (lastToday == null) {
+            // Nothing smoked yet today: spread the whole limit from now to the end of the day.
+            return Pace(s.limit, left, (end - now) / left, null, end)
+        }
+        val gap = (end - lastToday) / left
+        val next = lastToday + gap
+        return if (next > now) Pace(s.limit, left, gap, next, end)
+        else Pace(s.limit, left, (end - now) / left, null, end)
+    }
+
+    /** The plan line under "Since last" on a cutting-down day. */
+    fun todayLine(plan: Plan, smokes: List<Smoke>, now: Long, zone: ZoneId, dayEndHour: Int = 23): String? {
+        val p = pace(plan, smokes, now, zone, dayEndHour) ?: return null
+        if (p.left < 0) return "${-p.left} over today's limit of ${p.limit}. Aim for tomorrow's number."
+        if (p.left == 0) return "That's today's limit of ${p.limit}."
+        val endClock = SmokeMath.formatClock(p.dayEnd, zone)
+        val gap = p.gapMs ?: return "${p.left} left today."
+        val next = p.nextAt
+        return if (next != null) {
             val wait = (next - now + 59_999) / 60_000
             val waitText = if (wait >= 60) "${wait / 60} h ${wait % 60} min" else "$wait min"
-            "Next after ${SmokeMath.formatClock(next, zone)} (in $waitText) · $spacing"
+            "Next after ${SmokeMath.formatClock(next, zone)} (in $waitText) · ${p.left} left, one every ${gapText(gap)} until $endClock"
         } else {
-            "$left left today · $spacing"
+            "${p.left} left today · about one every ${gapText(gap)} until $endClock"
         }
     }
 

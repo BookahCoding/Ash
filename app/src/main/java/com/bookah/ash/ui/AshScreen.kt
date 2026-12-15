@@ -146,6 +146,7 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val triggers = remember(smokes, today) { SmokeMath.triggerStats(smokes, today, zone) }
     val plan by vm.plan.collectAsStateWithLifecycle()
+    val dayEndHour by vm.dayEndHour.collectAsStateWithLifecycle()
     val cravings by vm.cravings.collectAsStateWithLifecycle()
     val myReasons by vm.myReasons.collectAsStateWithLifecycle()
     val quitLine by vm.quitLine.collectAsStateWithLifecycle()
@@ -231,9 +232,10 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                         centsPerSmoke = centsPerSmoke,
                         onCraving = { cravingOpen = true },
                         onPlan = { planOpen = true },
+                        pace = plan?.let { PlanMath.pace(it, smokes, nowMs, zone, dayEndHour) },
                         modifier = Modifier.padding(top = 20.dp),
                     )
-                    SinceLast(smokes, plan)
+                    SinceLast(smokes, plan, dayEndHour)
                     Counts(todayCount, week, plan?.let { PlanMath.limitOn(it, today) })
                     if (showCompare) {
                         Text(
@@ -512,7 +514,7 @@ private fun MoreMenu(clearEnabled: Boolean, onClear: () -> Unit, onAbout: () -> 
 }
 
 @Composable
-private fun SinceLast(smokes: List<Smoke>, plan: Plan?) {
+private fun SinceLast(smokes: List<Smoke>, plan: Plan?, dayEndHour: Int) {
     val latest = SmokeMath.latestAt(smokes)
     val nowMs = rememberTickingNow(1000)
     val zone = ZoneId.systemDefault()
@@ -530,7 +532,7 @@ private fun SinceLast(smokes: List<Smoke>, plan: Plan?) {
             style = textSm.copy(color = Ash.muted),
             modifier = Modifier.padding(top = 12.dp),
         )
-        plan?.let { PlanMath.todayLine(it, smokes, nowMs, zone) }?.let {
+        plan?.let { PlanMath.todayLine(it, smokes, nowMs, zone, dayEndHour) }?.let {
             Text(it, style = textSm, modifier = Modifier.padding(top = 4.dp))
         }
     }
