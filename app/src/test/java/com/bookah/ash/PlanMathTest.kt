@@ -15,7 +15,7 @@ import java.time.ZoneId
 class PlanMathTest {
     private val zone = ZoneId.of("Europe/Athens")
     private val start = LocalDate.of(2026, 12, 14) // a Monday
-    private fun ms(d: LocalDate, h: Int) = LocalDateTime.of(d, java.time.LocalTime.of(h, 0)).atZone(zone).toInstant().toEpochMilli()
+    private fun ms(d: LocalDate, h: Int, m: Int = 0) = LocalDateTime.of(d, java.time.LocalTime.of(h, m)).atZone(zone).toInstant().toEpochMilli()
 
     @Test fun offsets() {
         assertEquals(listOf(0, 2, 4), PlanMath.stepOffsets(7))
