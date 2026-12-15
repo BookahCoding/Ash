@@ -1,11 +1,15 @@
 # Handoff
 
-_Updated: 2026-12-12_
+_Updated: 2026-12-15_
 
 ## Done
 - Full native port of the web app: log button with undo, live since-last timer, today/week counts, compare with yesterday, per-day chart (7/14/30, tap a bar), times list (45 days, grouped, remove with undo), add a past time (date + time pickers), clear history with undo.
 - ⋮ → About & updates: shows the version and checks the latest GitHub release.
 - Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main`; running the workflow by hand with `publish` ticked makes release `v1.0.<run>`.
+
+## Added 2026-12-15 (pacing)
+- Plan spacing is recalculated after every smoke: time left until the day ends / smokes left (`PlanMath.pace`, `todayLine`).
+- Setting "My day ends around" (21:00–02:00, default 23:00), stored as `day-end-hour` in `ash-settings`.
 
 ## Added 2026-12-12, later (main screen plan info, released as v1.0.24)
 - Under "Since last": next time that fits the plan's spacing / smokes left / over-limit note (`PlanMath.todayLine`).
