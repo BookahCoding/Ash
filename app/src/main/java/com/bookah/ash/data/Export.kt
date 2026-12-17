@@ -150,8 +150,8 @@ object Exporter {
         val folderUri = settings.folder ?: return "Choose a folder first."
         val folder = DocumentFile.fromTreeUri(context, folderUri)
         if (folder == null || !folder.canWrite()) return "Ash can't write to that folder any more. Choose it again."
-        val smokes = SmokeStore(context).smokes.value
-        val purchases = PurchaseStore(context).items.value
+        val smokes = SmokeStore.get(context).smokes.value
+        val purchases = PurchaseStore.get(context).items.value
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
         val suffix = if (settings.keepAll) "-" + LocalDate.now(zone).format(DateTimeFormatter.ISO_LOCAL_DATE) else ""

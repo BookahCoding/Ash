@@ -9,6 +9,7 @@ import com.bookah.ash.data.ExportSettings
 import com.bookah.ash.data.Exporter
 import com.bookah.ash.data.UpdateChecker
 import com.bookah.ash.data.UpdateResult
+import com.bookah.ash.widget.AshWidgetProvider
 import kotlinx.coroutines.launch
 import com.bookah.ash.data.ItemDraft
 import com.bookah.ash.data.Kind
@@ -33,9 +34,9 @@ data class FormLine(val id: String?, val kind: Kind, val price: String, val name
 data class Notice(val id: Long, val label: String, val undo: () -> Unit)
 
 class AshViewModel(app: Application) : AndroidViewModel(app) {
-    private val store = SmokeStore(app)
+    private val store = SmokeStore.get(app)
     val smokes: StateFlow<List<Smoke>> = store.smokes
-    private val purchaseStore = PurchaseStore(app)
+    private val purchaseStore = PurchaseStore.get(app)
     val purchases: StateFlow<List<Purchase>> = purchaseStore.items
 
     private val _notice = MutableStateFlow<Notice?>(null)
@@ -44,7 +45,7 @@ class AshViewModel(app: Application) : AndroidViewModel(app) {
     private val _justAdded = MutableStateFlow<String?>(null)
     val justAdded: StateFlow<String?> = _justAdded.asStateFlow()
 
-    private val planStore = PlanStore(app)
+    private val planStore = PlanStore.get(app)
     val plan: StateFlow<Plan?> = planStore.plan
     val cravings: StateFlow<List<Long>> = planStore.cravings
     val myReasons: StateFlow<List<String>> = planStore.reasons
@@ -242,4 +243,13 @@ class AshViewModel(app: Application) : AndroidViewModel(app) {
     /** Last name and price used for a kind, to pre-fill the form. */
     fun lastOf(kind: Kind): Purchase? =
         purchaseStore.items.value.filter { it.kind == kind }.maxByOrNull { it.at }
+
+    // Declared last, after every flow it watches has been created.
+    init {
+        // Keep the home-screen widget in step with the log, the plan and the day-end setting.
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(store.smokes, planStore.plan, _dayEnd) { a, b, c -> Triple(a, b, c) }
+                .collect { AshWidgetProvider.refresh(getApplication()) }
+        }
+    }
 }

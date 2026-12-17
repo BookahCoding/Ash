@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Ash</string>
+    <string name="widget_name">Ash</string>
+    <string name="widget_description">Time since last, next smoke, today\'s limit and a + Log button</string>
 </resources>

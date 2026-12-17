@@ -17,7 +17,7 @@ sealed interface LogResult {
  * The saved log. Kept in the app's private storage on this phone only
  * (SharedPreferences, key "ash-smokes-v1" — same shape as the web version).
  */
-class SmokeStore(context: Context) {
+class SmokeStore private constructor(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("ash", Context.MODE_PRIVATE)
 
@@ -80,7 +80,13 @@ class SmokeStore(context: Context) {
         }
     }
 
+
     companion object {
+        @Volatile private var shared: SmokeStore? = null
+
+        /** One instance per process, so the app, widget and export all see the same data. */
+        fun get(context: Context): SmokeStore =
+            shared ?: synchronized(this) { shared ?: SmokeStore(context.applicationContext).also { shared = it } }
         private const val KEY = "ash-smokes-v1"
     }
 }
