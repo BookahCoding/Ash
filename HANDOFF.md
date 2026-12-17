@@ -1,11 +1,16 @@
 # Handoff
 
-_Updated: 2026-12-15_
+_Updated: 2026-12-17_
 
 ## Done
 - Full native port of the web app: log button with undo, live since-last timer, today/week counts, compare with yesterday, per-day chart (7/14/30, tap a bar), times list (45 days, grouped, remove with undo), add a past time (date + time pickers), clear history with undo.
 - ⋮ → About & updates: shows the version and checks the latest GitHub release.
 - Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main`; running the workflow by hand with `publish` ticked makes release `v1.0.<run>`.
+
+## Added 2026-12-17 (home-screen widget)
+- `widget/AshWidgetProvider.kt` + `res/layout/widget_ash.xml`: classic RemoteViews widget with live Chronometers (since last / smoke-free, countdown to next smoke), today vs limit, note, tip, + Log. Content from `data/WidgetState.kt` (tested).
+- Stores are now process-wide singletons (`SmokeStore.get`, `PurchaseStore.get`, `PlanStore.get`) so widget and app share data.
+- Redraws: on data change (ViewModel), + Log, countdown end / midnight / day end (inexact AlarmManager window), 30-min system refresh.
 
 ## Added 2026-12-15 (pacing, released as v1.0.29)
 - Plan spacing is recalculated after every smoke: time left until the day ends / smokes left (`PlanMath.pace`, `todayLine`).
