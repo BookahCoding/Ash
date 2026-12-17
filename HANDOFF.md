@@ -7,7 +7,7 @@ _Updated: 2026-12-17_
 - ⋮ → About & updates: shows the version and checks the latest GitHub release.
 - Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main`; running the workflow by hand with `publish` ticked makes release `v1.0.<run>`.
 
-## Added 2026-12-17 (home-screen widget)
+## Added 2026-12-17 (home-screen widget, released as v1.0.33)
 - `widget/AshWidgetProvider.kt` + `res/layout/widget_ash.xml`: classic RemoteViews widget with live Chronometers (since last / smoke-free, countdown to next smoke), today vs limit, note, tip, + Log. Content from `data/WidgetState.kt` (tested).
 - Stores are now process-wide singletons (`SmokeStore.get`, `PurchaseStore.get`, `PlanStore.get`) so widget and app share data.
 - Redraws: on data change (ViewModel), + Log, countdown end / midnight / day end (inexact AlarmManager window), 30-min system refresh.
@@ -36,6 +36,7 @@ _Updated: 2026-12-17_
 - Tobacco tab: purchase log (tobacco/papers/filters/other), current tobacco with run-out estimate, spending stats, per-month chart, purchase list with edit/remove. Tests in `PurchaseMathTest`.
 
 ## Released
+- v1.0.33: home-screen widget — https://github.com/BookahCoding/Ash/releases/tag/v1.0.33
 - v1.0.29: spacing recalculated after every smoke, day-end setting — https://github.com/BookahCoding/Ash/releases/tag/v1.0.29
 - v1.0.24: main-screen plan line, limit label, tip card — https://github.com/BookahCoding/Ash/releases/tag/v1.0.24
 - v1.0.19: reasons/triggers, export, quit plans, craving helper — https://github.com/BookahCoding/Ash/releases/tag/v1.0.19
