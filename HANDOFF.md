@@ -1,11 +1,15 @@
 # Handoff
 
-_Updated: 2026-12-17_
+_Updated: 2026-12-18_
 
 ## Done
 - Full native port of the web app: log button with undo, live since-last timer, today/week counts, compare with yesterday, per-day chart (7/14/30, tap a bar), times list (45 days, grouped, remove with undo), add a past time (date + time pickers), clear history with undo.
 - ⋮ → About & updates: shows the version and checks the latest GitHub release.
 - Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main`; running the workflow by hand with `publish` ticked makes release `v1.0.<run>`.
+
+## Added 2026-12-18
+- Yesterday comparison is by the same time of day (`SmokeMath.yesterdayByNow`, `vsYesterday`).
+- Export: `ash-days.csv` + `days` in JSON (smokes, plan_limit, vs_limit, within_limit, cravings_beaten, spent_eur). Past plans kept in `past-plans` with `until` (`PlanMath.dailyLimit`).
 
 ## Added 2026-12-17 (home-screen widget, released as v1.0.33)
 - `widget/AshWidgetProvider.kt` + `res/layout/widget_ash.xml`: classic RemoteViews widget with live Chronometers (since last / smoke-free, countdown to next smoke), today vs limit, note, tip, + Log. Content from `data/WidgetState.kt` (tested).
