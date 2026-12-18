@@ -21,6 +21,9 @@ data class Plan(
     val quitDate: LocalDate,
 )
 
+/** A plan that was ended or replaced; it applied to days before [until] (exclusive). */
+data class PastPlan(val plan: Plan, val until: LocalDate)
+
 /** One stretch of days with the same limit. [end] is inclusive. */
 data class PlanStep(val start: LocalDate, val end: LocalDate, val limit: Int)
 
@@ -82,6 +85,16 @@ object PlanMath {
     fun limitOn(plan: Plan, date: LocalDate): Int? {
         if (!date.isBefore(plan.quitDate)) return 0
         return steps(plan).firstOrNull { !date.isBefore(it.start) && !date.isAfter(it.end) }?.limit
+    }
+
+    /**
+     * The limit that applied on [day]: from the current plan if the day falls in it, else from the
+     * past plan that covered it. 0 from a plan's quit day on; null when no plan applied.
+     */
+    fun dailyLimit(day: LocalDate, current: Plan?, past: List<PastPlan>): Int? {
+        if (current != null && !day.isBefore(current.startDate)) return limitOn(current, day)
+        val p = past.lastOrNull { !day.isBefore(it.plan.startDate) && day.isBefore(it.until) } ?: return null
+        return limitOn(p.plan, day)
     }
 
     /** Average smokes per day over the last [days] full days before [today], or null with no data. */
@@ -258,20 +271,28 @@ class PlanStore private constructor(context: Context) {
     private val _quitLine = MutableStateFlow(prefs.getString("quit-line", "") ?: "")
     val quitLine: StateFlow<String> = _quitLine.asStateFlow()
 
+    private val _past = MutableStateFlow(loadPast())
+    /** Plans that were ended or replaced, so old days keep the limit that applied then. */
+    val past: StateFlow<List<PastPlan>> = _past.asStateFlow()
+
     fun setPlan(plan: Plan?) {
+        val old = _plan.value
+        var history = _past.value
+        // Undo puts a plan back: take it out of the history again.
+        if (plan != null) history = history.filterNot { it.plan == plan }
+        if (old != null && old != plan) history = history + PastPlan(old, LocalDate.now())
+        if (history != _past.value) {
+            _past.value = history
+            prefs.edit().putString(
+                "past-plans",
+                JSONArray(history.map { planJson(it.plan).put("until", it.until.toString()) }).toString(),
+            ).apply()
+        }
         _plan.value = plan
         if (plan == null) {
             prefs.edit().remove("plan").apply()
         } else {
-            prefs.edit().putString(
-                "plan",
-                JSONObject()
-                    .put("start", plan.startDate.toString())
-                    .put("taperDays", plan.taperDays)
-                    .put("baseline", plan.baseline)
-                    .put("quit", plan.quitDate.toString())
-                    .toString(),
-            ).apply()
+            prefs.edit().putString("plan", planJson(plan).toString()).apply()
         }
     }
 
@@ -297,18 +318,33 @@ class PlanStore private constructor(context: Context) {
         prefs.edit().putString("quit-line", number.trim()).apply()
     }
 
+    private fun planJson(plan: Plan) = JSONObject()
+        .put("start", plan.startDate.toString())
+        .put("taperDays", plan.taperDays)
+        .put("baseline", plan.baseline)
+        .put("quit", plan.quitDate.toString())
+
+    private fun parsePlan(o: JSONObject) = Plan(
+        startDate = LocalDate.parse(o.getString("start")),
+        taperDays = o.getInt("taperDays"),
+        baseline = o.getInt("baseline"),
+        quitDate = LocalDate.parse(o.getString("quit")),
+    )
+
     private fun loadPlan(): Plan? = try {
-        prefs.getString("plan", null)?.let {
-            val o = JSONObject(it)
-            Plan(
-                startDate = LocalDate.parse(o.getString("start")),
-                taperDays = o.getInt("taperDays"),
-                baseline = o.getInt("baseline"),
-                quitDate = LocalDate.parse(o.getString("quit")),
-            )
-        }
+        prefs.getString("plan", null)?.let { parsePlan(JSONObject(it)) }
     } catch (e: Exception) {
         null
+    }
+
+    private fun loadPast(): List<PastPlan> = try {
+        val a = JSONArray(prefs.getString("past-plans", "[]"))
+        (0 until a.length()).map {
+            val o = a.getJSONObject(it)
+            PastPlan(parsePlan(o), LocalDate.parse(o.getString("until")))
+        }
+    } catch (e: Exception) {
+        emptyList()
     }
 
     private fun loadLongs(key: String): List<Long> = try {

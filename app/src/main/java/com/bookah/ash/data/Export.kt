@@ -77,7 +77,15 @@ object ExportFiles {
     private val date = DateTimeFormatter.ISO_LOCAL_DATE
     private val time = DateTimeFormatter.ofPattern("HH:mm:ss")
 
-    fun json(smokes: List<Smoke>, purchases: List<Purchase>, version: String, now: Long): String {
+    fun json(
+        smokes: List<Smoke>,
+        purchases: List<Purchase>,
+        version: String,
+        now: Long,
+        plan: Plan? = null,
+        past: List<PastPlan> = emptyList(),
+        days: List<DayRow> = emptyList(),
+    ): String {
         val s = JSONArray()
         for (smoke in smokes.sortedBy { it.at }) {
             val o = JSONObject().put("id", smoke.id).put("at", smoke.at)
@@ -99,7 +107,73 @@ object ExportFiles {
             .put("app", "Ash").put("format", 1).put("appVersion", version)
             .put("exportedAt", Instant.ofEpochMilli(now).toString())
             .put("smokes", s).put("purchases", p)
+            .put("plan", plan?.let { planJson(it) } ?: JSONObject.NULL)
+            .put("pastPlans", JSONArray(past.map { planJson(it.plan).put("until", it.until.toString()) }))
+            .put(
+                "days",
+                JSONArray(
+                    days.map { r ->
+                        JSONObject().put("date", r.date.toString()).put("smokes", r.smokes)
+                            .put("planLimit", r.limit ?: JSONObject.NULL)
+                            .put("withinLimit", r.withinLimit ?: JSONObject.NULL)
+                            .put("cravingsBeaten", r.cravingsBeaten).put("spentCents", r.spentCents)
+                    },
+                ),
+            )
             .toString(2)
+    }
+
+    /** One row per day: smokes, that day's plan limit and how it went. */
+    data class DayRow(
+        val date: LocalDate,
+        val smokes: Int,
+        val limit: Int?,
+        val cravingsBeaten: Int,
+        val spentCents: Long,
+    ) {
+        val vsLimit: Int? get() = limit?.let { smokes - it }
+        val withinLimit: Boolean? get() = limit?.let { smokes <= it }
+    }
+
+    fun days(
+        smokes: List<Smoke>,
+        purchases: List<Purchase>,
+        cravings: List<Long>,
+        plan: Plan?,
+        past: List<PastPlan>,
+        today: LocalDate,
+        zone: ZoneId,
+    ): List<DayRow> {
+        val firsts = listOfNotNull(
+            smokes.minOfOrNull { it.at }?.let { SmokeMath.localDate(it, zone) },
+            purchases.minOfOrNull { it.at }?.let { SmokeMath.localDate(it, zone) },
+            plan?.startDate,
+            past.minOfOrNull { it.plan.startDate },
+        ).filter { !it.isAfter(today) }
+        val first = firsts.minOrNull() ?: return emptyList()
+        val smokeDays = smokes.groupingBy { SmokeMath.localDate(it.at, zone) }.eachCount()
+        val cravingDays = cravings.groupingBy { SmokeMath.localDate(it, zone) }.eachCount()
+        val spent = purchases.groupBy { SmokeMath.localDate(it.at, zone) }.mapValues { e -> e.value.sumOf { it.cents } }
+        return generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.map { d ->
+            DayRow(d, smokeDays[d] ?: 0, PlanMath.dailyLimit(d, plan, past), cravingDays[d] ?: 0, spent[d] ?: 0L)
+        }.toList()
+    }
+
+    fun daysCsv(rows: List<DayRow>): String = buildString {
+        append("date,smokes,plan_limit,vs_limit,within_limit,cravings_beaten,spent_eur\n")
+        for (r in rows) {
+            append(
+                row(
+                    r.date.format(date),
+                    r.smokes.toString(),
+                    r.limit?.toString() ?: "",
+                    r.vsLimit?.let { if (it > 0) "+$it" else it.toString() } ?: "",
+                    r.withinLimit?.let { if (it) "yes" else "no" } ?: "",
+                    r.cravingsBeaten.toString(),
+                    if (r.spentCents > 0) PurchaseMath.priceText(r.spentCents) else "",
+                ),
+            )
+        }
     }
 
     fun smokesCsv(smokes: List<Smoke>, zone: ZoneId): String = buildString {
@@ -121,6 +195,10 @@ object ExportFiles {
             )
         }
     }
+
+    private fun planJson(p: Plan) = JSONObject()
+        .put("start", p.startDate.toString()).put("taperDays", p.taperDays)
+        .put("baseline", p.baseline).put("quit", p.quitDate.toString())
 
     private fun row(vararg cells: String) = cells.joinToString(",") { csv(it) } + "\n"
 
@@ -152,15 +230,21 @@ object Exporter {
         if (folder == null || !folder.canWrite()) return "Ash can't write to that folder any more. Choose it again."
         val smokes = SmokeStore.get(context).smokes.value
         val purchases = PurchaseStore.get(context).items.value
+        val planStore = PlanStore.get(context)
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
+        val days = ExportFiles.days(
+            smokes, purchases, planStore.cravings.value, planStore.plan.value, planStore.past.value,
+            LocalDate.now(zone), zone,
+        )
         val suffix = if (settings.keepAll) "-" + LocalDate.now(zone).format(DateTimeFormatter.ISO_LOCAL_DATE) else ""
 
         val files = buildList {
             if (settings.format != ExportFormat.CSV) {
-                add(Triple("ash-export$suffix.json", "application/json", ExportFiles.json(smokes, purchases, version, now)))
+                add(Triple("ash-export$suffix.json", "application/json", ExportFiles.json(smokes, purchases, version, now, planStore.plan.value, planStore.past.value, days)))
             }
             if (settings.format != ExportFormat.JSON) {
+                add(Triple("ash-days$suffix.csv", "text/csv", ExportFiles.daysCsv(days)))
                 add(Triple("ash-smokes$suffix.csv", "text/csv", ExportFiles.smokesCsv(smokes, zone)))
                 add(Triple("ash-purchases$suffix.csv", "text/csv", ExportFiles.purchasesCsv(purchases, zone)))
             }

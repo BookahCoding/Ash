@@ -215,8 +215,8 @@ fun SettingsSheet(vm: AshViewModel, onDismiss: () -> Unit) {
             Text(
                 when (export.format) {
                     ExportFormat.JSON -> "One file with everything — best for backup."
-                    ExportFormat.CSV -> "Two spreadsheet files: smokes and purchases."
-                    ExportFormat.BOTH -> "A JSON backup plus two spreadsheet files."
+                    ExportFormat.CSV -> "Spreadsheet files: a day-by-day summary with your plan limit, every smoke, and purchases."
+                    ExportFormat.BOTH -> "A JSON backup plus spreadsheets: day-by-day summary with plan limits, smokes, purchases."
                 },
                 style = textSm.copy(color = Ash.muted),
                 modifier = Modifier.padding(top = 6.dp),
