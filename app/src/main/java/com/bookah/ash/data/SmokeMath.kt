@@ -151,12 +151,24 @@ object SmokeMath {
         }
     }
 
-    fun vsYesterday(today: Int, yesterday: Int): String {
-        val delta = today - yesterday
-        if (delta == 0) return "Same as yesterday"
+    /** Smokes yesterday from midnight up to the same time of day as [now]. */
+    fun yesterdayByNow(smokes: List<Smoke>, now: Long, zone: ZoneId): Int {
+        val nowAt = Instant.ofEpochMilli(now).atZone(zone)
+        val yesterday = nowAt.toLocalDate().minusDays(1)
+        val from = yesterday.atStartOfDay(zone).toInstant().toEpochMilli()
+        val until = yesterday.atTime(nowAt.toLocalTime()).atZone(zone).toInstant().toEpochMilli()
+        return smokes.count { it.at >= from && it.at <= until }
+    }
+
+    /** Today so far against yesterday up to the same time, e.g. "2 fewer than yesterday by this time (4 by 09:15)". */
+    fun vsYesterday(today: Int, yesterdayByNow: Int, now: Long, zone: ZoneId): String {
+        val clock = formatClock(now, zone)
+        val delta = today - yesterdayByNow
+        if (delta == 0) return "Same as yesterday by this time ($yesterdayByNow by $clock)"
         val n = kotlin.math.abs(delta)
         val word = if (n == 1) "smoke" else "smokes"
-        return if (delta > 0) "$n more $word than yesterday" else "$n fewer $word than yesterday"
+        val dir = if (delta > 0) "more" else "fewer"
+        return "$n $dir $word than yesterday by this time ($yesterdayByNow by $clock)"
     }
 
     fun formatAvg(n: Double): String {

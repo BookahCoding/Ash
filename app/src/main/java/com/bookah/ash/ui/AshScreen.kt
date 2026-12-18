@@ -158,7 +158,7 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
     }
 
     val todayCount = SmokeMath.countOnDay(smokes, today, zone)
-    val yesterdayCount = SmokeMath.countOnDay(smokes, today.minusDays(1), zone)
+    val yesterdayCount = SmokeMath.yesterdayByNow(smokes, nowMs, zone)
     val week = SmokeMath.weekCount(smokes, today, zone)
     val series = remember(smokes, range, today) { SmokeMath.daySeries(smokes, range, today, zone) }
     val totalInRange = series.sumOf { it.count }
@@ -239,7 +239,7 @@ fun AshScreen(vm: AshViewModel = viewModel()) {
                     Counts(todayCount, week, plan?.let { PlanMath.limitOn(it, today) })
                     if (showCompare) {
                         Text(
-                            SmokeMath.vsYesterday(todayCount, yesterdayCount),
+                            SmokeMath.vsYesterday(todayCount, yesterdayCount, nowMs, zone),
                             style = textSm.copy(color = Ash.muted),
                             modifier = Modifier.padding(top = 16.dp),
                         )

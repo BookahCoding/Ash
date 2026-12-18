@@ -74,9 +74,13 @@ class SmokeMathTest {
         assertEquals("Last at 09:00", SmokeMath.lastWhen(smokes[0].at, today, zone))
         assertEquals("Last yesterday at 22:15", SmokeMath.lastWhen(smokes[2].at, today, zone))
         assertEquals("Last 6 Dec at 12:00", SmokeMath.lastWhen(smokes[3].at, today, zone))
-        assertEquals("Same as yesterday", SmokeMath.vsYesterday(2, 2))
-        assertEquals("1 more smoke than yesterday", SmokeMath.vsYesterday(2, 1))
-        assertEquals("3 fewer smokes than yesterday", SmokeMath.vsYesterday(1, 4))
+        // Today (Tue 8 Dec) at 10:00: 2 so far. Yesterday by 10:00 there was 0 (the 22:15 one comes later).
+        val tenAm = at(2026, 12, 8, 10, 0)
+        assertEquals(0, SmokeMath.yesterdayByNow(smokes, tenAm, zone))
+        assertEquals(1, SmokeMath.yesterdayByNow(smokes, at(2026, 12, 8, 22, 15), zone))
+        assertEquals("2 more smokes than yesterday by this time (0 by 10:00)", SmokeMath.vsYesterday(2, 0, tenAm, zone))
+        assertEquals("Same as yesterday by this time (2 by 10:00)", SmokeMath.vsYesterday(2, 2, tenAm, zone))
+        assertEquals("1 fewer smoke than yesterday by this time (3 by 10:00)", SmokeMath.vsYesterday(2, 3, tenAm, zone))
         assertEquals("2", SmokeMath.formatAvg(2.0))
         assertEquals("1.4", SmokeMath.formatAvg(10 / 7.0))
     }
