@@ -7,7 +7,7 @@ _Updated: 2026-12-18_
 - ⋮ → About & updates: shows the version and checks the latest GitHub release.
 - Unit tests for the date/count logic. GitHub Actions builds a signed release APK on every push to `main`; running the workflow by hand with `publish` ticked makes release `v1.0.<run>`.
 
-## Added 2026-12-18
+## Added 2026-12-18 (released as v1.0.39)
 - Yesterday comparison is by the same time of day (`SmokeMath.yesterdayByNow`, `vsYesterday`).
 - Export: `ash-days.csv` + `days` in JSON (smokes, plan_limit, vs_limit, within_limit, cravings_beaten, spent_eur). Past plans kept in `past-plans` with `until` (`PlanMath.dailyLimit`).
 
@@ -40,6 +40,7 @@ _Updated: 2026-12-18_
 - Tobacco tab: purchase log (tobacco/papers/filters/other), current tobacco with run-out estimate, spending stats, per-month chart, purchase list with edit/remove. Tests in `PurchaseMathTest`.
 
 ## Released
+- v1.0.39: same-time yesterday comparison, day-by-day export with plan limits — https://github.com/BookahCoding/Ash/releases/tag/v1.0.39
 - v1.0.33: home-screen widget — https://github.com/BookahCoding/Ash/releases/tag/v1.0.33
 - v1.0.29: spacing recalculated after every smoke, day-end setting — https://github.com/BookahCoding/Ash/releases/tag/v1.0.29
 - v1.0.24: main-screen plan line, limit label, tip card — https://github.com/BookahCoding/Ash/releases/tag/v1.0.24
